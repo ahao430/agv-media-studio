@@ -636,6 +636,8 @@ export class StudioStorage {
       mode: input.mode || (input.platform === 'wechat' ? 'direct_api' : 'browser_bridge'),
       appId: input.appId,
       appSecret: input.appSecret,
+      apiProxyUrl: input.apiProxyUrl,
+      apiProxyToken: input.apiProxyToken,
       authorDefault: input.authorDefault || input.name,
       defaultThemeId: input.defaultThemeId || 'anime-coral',
       defaultStyleId: input.defaultStyleId || db.stylePresets[0]?.id,

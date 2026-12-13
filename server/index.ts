@@ -53,9 +53,15 @@ const storage = new StudioStorage(parseDataDir());
 function sanitizeAccountForClient(acc: WeChatAccount) {
   return {
     ...acc,
+    appSecret: undefined,
+    apiProxyToken: undefined,
     hasSecret: Boolean(acc.appSecret),
     appSecretMasked: acc.appSecret
       ? `${acc.appSecret.slice(0, 4)}••••${acc.appSecret.slice(-4)}`
+      : '',
+    hasProxyToken: Boolean(acc.apiProxyToken),
+    apiProxyTokenMasked: acc.apiProxyToken
+      ? `${acc.apiProxyToken.slice(0, 4)}••••${acc.apiProxyToken.slice(-4)}`
       : '',
   };
 }
@@ -322,6 +328,8 @@ const MODEL_TOOLS = [
         },
         appId: { type: 'string' },
         appSecret: { type: 'string' },
+        apiProxyUrl: { type: 'string' },
+        apiProxyToken: { type: 'string' },
         authorDefault: { type: 'string' },
         verified: { type: 'boolean' },
         notes: { type: 'string' },
@@ -422,6 +430,8 @@ const APP_ONLY_TOOLS = [
         mode: { type: 'string' },
         appId: { type: 'string' },
         appSecret: { type: 'string' },
+        apiProxyUrl: { type: 'string' },
+        apiProxyToken: { type: 'string' },
         authorDefault: { type: 'string' },
         defaultThemeId: { type: 'string' },
         defaultStyleId: { type: 'string' },
@@ -844,7 +854,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           platform: (typeof args.platform === 'string' ? args.platform : 'wechat') as WeChatAccount['platform'],
           mode: (typeof args.mode === 'string' ? args.mode : 'browser_bridge') as WeChatAccount['mode'],
           appId: typeof args.appId === 'string' ? args.appId.trim() : undefined,
-          appSecret: typeof args.appSecret === 'string' ? args.appSecret.trim() : undefined,
+          appSecret: typeof args.appSecret === 'string' && args.appSecret.trim() ? args.appSecret.trim() : undefined,
+          apiProxyUrl: typeof args.apiProxyUrl === 'string' && args.apiProxyUrl.trim() ? args.apiProxyUrl.trim() : undefined,
+          apiProxyToken:
+            typeof args.apiProxyToken === 'string' && args.apiProxyToken.trim()
+              ? args.apiProxyToken.trim()
+              : undefined,
           authorDefault: typeof args.authorDefault === 'string' ? args.authorDefault : String(args.name || ''),
           verified: typeof args.verified === 'boolean' ? args.verified : undefined,
           notes: typeof args.notes === 'string' ? args.notes : undefined,
@@ -965,14 +980,26 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const db = storage.readDb();
         const existing =
           typeof args.id === 'string' ? db.accounts.find((a) => a.id === args.id) : undefined;
-        // Preserve existing appSecret if UI sent empty string while editing
+        // Preserve existing appSecret / apiProxyToken if UI sent empty string while editing
         const nextSecret =
           typeof args.appSecret === 'string' && args.appSecret.trim() !== ''
             ? args.appSecret.trim()
             : existing?.appSecret;
+        const nextProxyUrl =
+          typeof args.apiProxyUrl === 'string'
+            ? args.apiProxyUrl.trim() || undefined
+            : existing?.apiProxyUrl;
+        const nextProxyToken =
+          typeof args.apiProxyToken === 'string' && args.apiProxyToken.trim() !== ''
+            ? args.apiProxyToken.trim()
+            : nextProxyUrl
+              ? existing?.apiProxyToken
+              : undefined;
         const saved = storage.upsertAccount({
           ...(args as Partial<WeChatAccount> & { name: string }),
           appSecret: nextSecret,
+          apiProxyUrl: nextProxyUrl,
+          apiProxyToken: nextProxyToken,
         });
         return okResult('account saved', {
           account: sanitizeAccountForClient(saved),

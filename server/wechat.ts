@@ -1,8 +1,53 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { Article, WeChatAccount } from './types.js';
 import type { StudioStorage } from './storage.js';
 import { compileWeChatHtml } from './formatter.js';
+
+const OFFICIAL_WECHAT_API_BASE = 'https://api.weixin.qq.com';
+
+function resolveWeChatProxy(account?: WeChatAccount): { apiBase: string; proxyToken: string } {
+  let apiBase = (account?.apiProxyUrl || '').trim();
+  let proxyToken = (account?.apiProxyToken || '').trim();
+
+  if (!apiBase) {
+    apiBase = (process.env.WECHAT_API_BASE || '').trim();
+    if (!proxyToken) {
+      proxyToken = (process.env.WECHAT_PROXY_TOKEN || '').trim();
+    }
+  }
+
+  if (!apiBase) {
+    try {
+      const cfgPath = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'wechat-studio', 'proxy.json');
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
+          apiBase?: string;
+          proxyToken?: string;
+        };
+        if (typeof cfg.apiBase === 'string') apiBase = cfg.apiBase.trim();
+        if (!proxyToken && typeof cfg.proxyToken === 'string') proxyToken = cfg.proxyToken.trim();
+      }
+    } catch {
+      // ignore malformed proxy.json and fall back to official endpoint
+    }
+  }
+
+  return {
+    apiBase: (apiBase || OFFICIAL_WECHAT_API_BASE).replace(/\/+$/, ''),
+    proxyToken,
+  };
+}
+
+function wechatFetch(account: WeChatAccount | undefined, pathAndQuery: string, init: RequestInit = {}): Promise<Response> {
+  const { apiBase, proxyToken } = resolveWeChatProxy(account);
+  const headers = new Headers(init.headers || {});
+  if (proxyToken && apiBase !== OFFICIAL_WECHAT_API_BASE) {
+    headers.set('X-Proxy-Token', proxyToken);
+  }
+  return fetch(`${apiBase}${pathAndQuery}`, { ...init, headers });
+}
 
 interface CachedToken {
   accessToken: string;
@@ -18,7 +63,7 @@ function parseWeChatError(data: { errcode?: number; errmsg?: string }, fallback:
   if (code === 40164) {
     const ipMatch = /invalid ip\s+([0-9a-fA-F.:]+)/i.exec(msg);
     const ipHint = ipMatch ? `（当前出口 IP：${ipMatch[1]}）` : '';
-    return `微信 IP 白名单拦截 [40164]${ipHint}：请前往微信公众平台「设置与开发 → 基本配置 → IP白名单」添加此 IP 后重试。`;
+    return `微信 IP 白名单拦截 [40164]${ipHint}：请前往微信开发者平台（developers.weixin.qq.com/platform/）→「基础信息 → 开发密钥 → API IP 白名单」添加此 IP 后重试（家庭动态 IP 可在账号配置中选填自建固定 IP 中转代理）。`;
   }
   if (code === 40013) {
     return `AppID 无效 [40013]：请检查公众号 AppID 是否填写正确。`;
@@ -27,7 +72,7 @@ function parseWeChatError(data: { errcode?: number; errmsg?: string }, fallback:
     return `AppSecret 无效 [40125]：请检查公众号 AppSecret 是否正确或已重置。`;
   }
   if (code === 48001) {
-    return `接口未授权 [48001]：当前账号（如个人未认证订阅号）无此 API 权限，请改用「一键复制富文本」或「浏览器桥接」模式。`;
+    return `接口未授权 [48001]：当前账号无此 API 权限（如个人未认证号支持 API 写草稿箱，但不支持 API 直接群发，请在公众号后台手动点发表，或改用一键复制/浏览器桥接）。`;
   }
   return code ? `微信接口错误 [${code}]：${msg}` : msg;
 }
@@ -50,12 +95,13 @@ export async function getAccessToken(account: WeChatAccount, forceRefresh = fals
 
   const task = (async () => {
     try {
-      const url = new URL('https://api.weixin.qq.com/cgi-bin/token');
-      url.searchParams.set('grant_type', 'client_credential');
-      url.searchParams.set('appid', account.appId!.trim());
-      url.searchParams.set('secret', account.appSecret!.trim());
+      const params = new URLSearchParams({
+        grant_type: 'client_credential',
+        appid: account.appId!.trim(),
+        secret: account.appSecret!.trim(),
+      });
 
-      const res = await fetch(url.toString(), { method: 'GET' });
+      const res = await wechatFetch(account, `/cgi-bin/token?${params.toString()}`, { method: 'GET' });
       const data = (await res.json()) as {
         access_token?: string;
         expires_in?: number;
@@ -110,8 +156,9 @@ export async function testWeChatConnection(
   try {
     const token = await getAccessToken(account, true);
     // Lightweight draft/batchget check to verify actual draft-box API permission (catches 48001 on unverified accounts)
-    const draftRes = await fetch(
-      `https://api.weixin.qq.com/cgi-bin/draft/batchget?access_token=${encodeURIComponent(token)}`,
+    const draftRes = await wechatFetch(
+      account,
+      `/cgi-bin/draft/batchget?access_token=${encodeURIComponent(token)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -161,6 +208,7 @@ function getMimeType(filePath: string): string {
 export async function uploadArticleInlineImage(
   accessToken: string,
   filePath: string,
+  account?: WeChatAccount,
 ): Promise<string> {
   const stat = fs.statSync(filePath);
   if (stat.size > 10 * 1024 * 1024) {
@@ -171,8 +219,9 @@ export async function uploadArticleInlineImage(
   const blob = new Blob([bytes], { type: getMimeType(filePath) });
   form.append('media', blob, path.basename(filePath));
 
-  const res = await fetch(
-    `https://api.weixin.qq.com/cgi-bin/media/uploadimg?access_token=${encodeURIComponent(accessToken)}`,
+  const res = await wechatFetch(
+    account,
+    `/cgi-bin/media/uploadimg?access_token=${encodeURIComponent(accessToken)}`,
     { method: 'POST', body: form },
   );
   const data = (await res.json()) as { url?: string; errcode?: number; errmsg?: string };
@@ -185,14 +234,16 @@ export async function uploadArticleInlineImage(
 export async function uploadPermanentThumbImage(
   accessToken: string,
   filePath: string,
+  account?: WeChatAccount,
 ): Promise<{ mediaId: string; url?: string }> {
   const bytes = fs.readFileSync(filePath);
   const form = new FormData();
   const blob = new Blob([bytes], { type: getMimeType(filePath) });
   form.append('media', blob, path.basename(filePath));
 
-  const res = await fetch(
-    `https://api.weixin.qq.com/cgi-bin/material/add_material?access_token=${encodeURIComponent(accessToken)}&type=image`,
+  const res = await wechatFetch(
+    account,
+    `/cgi-bin/material/add_material?access_token=${encodeURIComponent(accessToken)}&type=image`,
     { method: 'POST', body: form },
   );
   const data = (await res.json()) as {
@@ -232,7 +283,7 @@ export async function pushArticleToWeChatDraft(
   let thumbMediaId = coverSlot.wechatMediaId;
   if (!thumbMediaId) {
     const coverPath = storage.getMediaPath(coverSlot.localFile);
-    const uploaded = await uploadPermanentThumbImage(accessToken, coverPath);
+    const uploaded = await uploadPermanentThumbImage(accessToken, coverPath, account);
     thumbMediaId = uploaded.mediaId;
     coverSlot.wechatMediaId = uploaded.mediaId;
     if (uploaded.url) coverSlot.wechatUrl = uploaded.url;
@@ -244,7 +295,7 @@ export async function pushArticleToWeChatDraft(
     if (slot.slotIndex > 0 && slot.localFile && !slot.wechatUrl) {
       const filePath = storage.getMediaPath(slot.localFile);
       if (fs.existsSync(filePath)) {
-        slot.wechatUrl = await uploadArticleInlineImage(accessToken, filePath);
+        slot.wechatUrl = await uploadArticleInlineImage(accessToken, filePath, account);
         uploadedCount++;
       }
     }
@@ -271,8 +322,9 @@ export async function pushArticleToWeChatDraft(
 
   let mediaId = article.wechatDraftMediaId;
   if (mediaId) {
-    const res = await fetch(
-      `https://api.weixin.qq.com/cgi-bin/draft/update?access_token=${encodeURIComponent(accessToken)}`,
+    const res = await wechatFetch(
+      account,
+      `/cgi-bin/draft/update?access_token=${encodeURIComponent(accessToken)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -291,8 +343,9 @@ export async function pushArticleToWeChatDraft(
   }
 
   if (!mediaId) {
-    const res = await fetch(
-      `https://api.weixin.qq.com/cgi-bin/draft/add?access_token=${encodeURIComponent(accessToken)}`,
+    const res = await wechatFetch(
+      account,
+      `/cgi-bin/draft/add?access_token=${encodeURIComponent(accessToken)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -327,8 +380,9 @@ export async function publishWeChatDraft(
     throw new Error('请先将文章同步到微信草稿箱，再执行发布。');
   }
   const accessToken = await getAccessToken(account);
-  const res = await fetch(
-    `https://api.weixin.qq.com/cgi-bin/freepublish/submit?access_token=${encodeURIComponent(accessToken)}`,
+  const res = await wechatFetch(
+    account,
+    `/cgi-bin/freepublish/submit?access_token=${encodeURIComponent(accessToken)}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

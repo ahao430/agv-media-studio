@@ -19,6 +19,8 @@ export interface WeChatAccount {
   mode: AccountMode;
   appId?: string;
   appSecret?: string;
+  apiProxyUrl?: string;
+  apiProxyToken?: string;
   authorDefault?: string;
   defaultThemeId?: string;
   defaultStyleId?: string;

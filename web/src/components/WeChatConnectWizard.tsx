@@ -37,6 +37,7 @@ interface WeChatConnectWizardProps {
 const LINKS = {
   register: 'https://mp.weixin.qq.com/cgi-bin/registermidpage?action=index&lang=zh_CN',
   portal: 'https://mp.weixin.qq.com/',
+  devPlatform: 'https://developers.weixin.qq.com/platform/',
   tokenDoc: 'https://developers.weixin.qq.com/doc/offiaccount/Basic_Information/Get_access_token.html',
 };
 
@@ -202,7 +203,7 @@ export function WeChatConnectWizard({
     const prompt = [
       `请帮我执行 Media Studio 的「微信扫码一键配置」：`,
       `1. 调用 browser 子智能体打开 https://mp.weixin.qq.com/ ，暂停等我用管理员微信扫码登录；`,
-      `2. 登录后自动进入「设置与开发 → 开发接口管理 / 基本配置」，读取公众号名称、认证类型与 AppID；`,
+      `2. 登录后读取「账号设置」中的公众号名称、主体/认证状态与 AppID；如需启用 AppSecret 或配白名单，引导前往微信开发者平台 https://developers.weixin.qq.com/platform/；`,
       `3. 调用 configure_channel_account 回写到 Media Studio，并刷新 open_wechat_studio。`,
     ].join('\n');
     await onDispatchAi(prompt, '已启动微信扫码一键配置，请在浏览器中扫码！', '微信扫码一键配置');
@@ -353,9 +354,9 @@ export function WeChatConnectWizard({
                     </span>
                     <span className="ws-pill">免密钥 · 零折腾</span>
                   </div>
-                  <strong>个人订阅号（未微信认证）</strong>
+                  <strong>不想配密钥或白名单（浏览器桥接）</strong>
                   <p>
-                    微信官方关闭了个人未认证号的 API 写入权限。选择此项直接进入「浏览器桥接模式」，免配密钥不踩坑。
+                    无需 AppSecret 与 IP 白名单。直接进入「浏览器桥接模式」，扫码登录后即可自动填入公众号编辑器保存草稿。
                   </p>
                 </button>
 
@@ -366,9 +367,9 @@ export function WeChatConnectWizard({
                     </span>
                     <span className="ws-pill ok">全自动草稿箱</span>
                   </div>
-                  <strong>已认证订阅号 / 服务号（API 直连）</strong>
+                  <strong>API 直连（已认证号 / 已实名个人号）</strong>
                   <p>
-                    3 步填入 AppID/AppSecret + 一键复制本机公网 IP 加白名单，自动传图换链并同步微信草稿箱。
+                    填入 AppID/AppSecret + 配置 IP 白名单（或自建固定 IP 中转），全自动传图换链并同步微信草稿箱。
                   </p>
                 </button>
 
@@ -396,7 +397,7 @@ export function WeChatConnectWizard({
               </span>
               <h3 style={{ margin: '6px 0 2px' }}>微信扫码一键识别与配置</h3>
               <p className="ws-muted" style={{ maxWidth: 460, margin: 0 }}>
-                使用公众号管理员微信号扫码登录公众平台，助手将自动读取公众号昵称、认证状态与 AppID：已认证号引导补齐密钥与白名单，个人未认证号自动配好浏览器桥接。
+                使用公众号管理员微信号扫码登录公众平台，助手将自动读取公众号昵称、认证状态与 AppID；已认证号与已实名个人号均支持 API 写草稿箱，不想配白名单也可一键选浏览器桥接。
               </p>
               <button className="ws-btn ws-btn-primary" style={{ marginTop: 8 }} onClick={handleQrAutoBind}>
                 <QrCode size={15} /> 微信扫码一键配置
@@ -412,13 +413,13 @@ export function WeChatConnectWizard({
                   <span>小步 1：获取开发者凭证（AppID 与 AppSecret）</span>
                   <button
                     className="ws-link-btn"
-                    onClick={() => void openExternalUrl(LINKS.portal, '微信公众平台')}
+                    onClick={() => void openExternalUrl(LINKS.devPlatform, '微信开发者平台')}
                   >
-                    打开公众平台 <ExternalLink size={11} />
+                    打开微信开发者平台 <ExternalLink size={11} />
                   </button>
                 </div>
                 <div className="ws-muted">
-                  路径：登录 <code>mp.weixin.qq.com</code> → 左侧 <strong>设置与开发 → 基本配置 / 开发接口管理</strong>。启用 AppSecret 后请立即复制保存（粘贴时自动去除首尾空格）。
+                  路径：前往 <code>developers.weixin.qq.com/platform/</code> → <strong>基础信息 → 开发密钥</strong>（2025-12 起已从公众平台迁移至此）。启用 AppSecret 后请立即复制保存（粘贴时自动去除首尾空格）。
                 </div>
                 <div className="ws-row">
                   <div className="ws-field" style={{ flex: 1 }}>
@@ -473,7 +474,7 @@ export function WeChatConnectWizard({
                         onClick={() =>
                           void onCopyText(
                             publicIp,
-                            `已复制本机 IP (${publicIp})！请粘贴到微信后台「基本配置 → IP白名单」保存。`,
+                            `已复制本机 IP (${publicIp})！请粘贴到微信开发者平台「基础信息 → 开发密钥 → API IP 白名单」保存。`,
                           )
                         }
                       >
@@ -524,7 +525,7 @@ export function WeChatConnectWizard({
                             onClick={() =>
                               void onCopyText(
                                 testFeedback.detectedIp!,
-                                `已复制拦截 IP (${testFeedback.detectedIp})，去微信后台加入白名单后再点一次测试即可。`,
+                                `已复制拦截 IP (${testFeedback.detectedIp})，去微信开发者平台加入 IP 白名单后再点一次测试即可（家庭动态 IP 建议在账号编辑里配固定 IP 中转）。`,
                               )
                             }
                           >
@@ -543,11 +544,11 @@ export function WeChatConnectWizard({
           {step === 'path_c_bridge' && (
             <div className="ws-card" style={{ gap: 12 }}>
               <div className="ws-card-title">
-                <span>个人未认证订阅号 · 浏览器桥接模式</span>
+                <span>浏览器桥接模式（零密钥 / 免白名单）</span>
                 <span className="ws-pill ok">无需 AppID / 无需白名单</span>
               </div>
               <div className="ws-muted">
-                个人未认证号无需配置任何 API 密钥。填写你的公众号名称并点击下方按钮，工作台会打开 <code>mp.weixin.qq.com</code>，你扫码登录一次即可一键把 AI 生成的动漫图文填入编辑器。
+                无需配置任何 API 密钥或 IP 白名单。填写你的公众号名称并点击下方按钮，工作台会打开 <code>mp.weixin.qq.com</code>，你扫码登录一次即可一键把 AI 生成的动漫图文填入编辑器。
               </div>
               <div className="ws-field">
                 <label>你的公众号名称</label>

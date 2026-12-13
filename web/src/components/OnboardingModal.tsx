@@ -136,11 +136,11 @@ export function OnboardingModal({ canMessage, onClose, onComplete }: OnboardingM
                     <span className="ws-mode-icon blue">
                       <Send size={16} />
                     </span>
-                    <span className="ws-pill">已认证号 · 全自动</span>
+                    <span className="ws-pill">全自动 · 支持实名个人号</span>
                   </div>
                   <strong>API 直连推送草稿箱</strong>
                   <p>
-                    填入 AppID / AppSecret，一键自动上传封面与动漫插图到微信素材库，直接推送草稿箱与发布。
+                    填入 AppID / AppSecret（可选配固定 IP 中转），一键自动传图到素材库并同步草稿箱。
                   </p>
                 </button>
 
@@ -152,11 +152,11 @@ export function OnboardingModal({ canMessage, onClose, onComplete }: OnboardingM
                     <span className="ws-mode-icon purple">
                       <Globe size={16} />
                     </span>
-                    <span className="ws-pill">个人未认证号</span>
+                    <span className="ws-pill">免白名单 · 零密钥</span>
                   </div>
                   <strong>浏览器桥接自动填入</strong>
                   <p>
-                    无需 API 权限或 IP 白名单。一键唤起 Antigravity 内置浏览器，扫码后自动填好标题、正文和封面。
+                    无需配置 AppSecret 或 IP 白名单。一键唤起内置浏览器，扫码后自动填好标题、正文和封面。
                   </p>
                 </button>
               </div>

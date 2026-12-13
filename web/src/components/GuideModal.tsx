@@ -65,7 +65,7 @@ export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModal
               <ul>
                 <li><strong>换排版皮肤</strong>：在手机模拟器上方一键切换 5 套微信主题（动漫珊瑚粉、微信翡翠绿、极客科技蓝等）。</li>
                 <li><strong>单张重绘</strong>：觉得某张动漫图不够满意？在右侧槽位卡片点 <strong>「AI 重绘此图」</strong>，只重画这一张，不浪费额度。</li>
-                <li><strong>发布到公众号</strong>：点底部「复制微信富文本」（免配置直接粘贴）、「推送微信草稿箱」（API 直连）或「浏览器桥接填入」（未认证个人号）。</li>
+                <li><strong>发布到公众号</strong>：点底部「复制微信富文本」（免配置直接粘贴）、「推送微信草稿箱」（API 直连，个人实名号与已认证号均支持）或「浏览器桥接填入」（免配白名单）。</li>
               </ul>
             </>
           )}
@@ -77,18 +77,17 @@ export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModal
                 无需任何配置。生成并预览满意后，点击手机下方的 <strong>「复制微信富文本」</strong>，打开微信公众号后台新建图文，在正文区按 <code>Cmd+V</code> / <code>Ctrl+V</code> 即可原样粘贴全部内联样式，同时本地会自动导出 <code>article.html</code>、<code>article.md</code> 和高清原图。
               </p>
 
-              <h4>方式 B：API 直连（已认证订阅号 / 服务号）</h4>
+              <h4>方式 B：API 直连（已认证号 / 已实名个人号写草稿箱）</h4>
               <ol>
-                <li>登录微信公众平台（<code>mp.weixin.qq.com</code>）→ 左侧 <strong>设置与开发 → 基本配置</strong>。</li>
-                <li>复制 <strong>开发者ID (AppID)</strong> 并生成/复制 <strong>开发者密码 (AppSecret)</strong>。</li>
-                <li>切到本工作台 <strong>「账号与发布」→「+ 添加公众号」</strong>，选择 <code>API 直连</code>，填入 AppID 与 AppSecret 保存。</li>
-                <li>点击 <strong>「测试连通 / 查白名单 IP」</strong>：如果提示 <code>[40164] invalid ip xxx.xxx.xxx.xxx</code>，把提示里的 IP 复制到公众平台「基本配置 → IP白名单」保存即可。</li>
-                <li>配置好后，点击「推送微信草稿箱」会自动把所有正文图传到微信素材库（替换外链为 <code>mmbiz.qpic.cn</code>）并上传封面图，安全停留在微信草稿箱等待你最终确认。</li>
+                <li>登录微信公众平台（<code>mp.weixin.qq.com</code>）→「账号设置」可查看 <strong>开发者ID (AppID)</strong>；再前往 <strong>微信开发者平台（<code>developers.weixin.qq.com/platform/</code>）→ 基础信息 → 开发密钥</strong> 启用并复制 <strong>开发者密码 (AppSecret)</strong>（2025 年 12 月起开发接口管理已迁移至此）。</li>
+                <li>切到本工作台 <strong>「账号与发布」→「+ 添加公众号」</strong>，选择 <code>API 直连</code>，填入 AppID 与 AppSecret 保存；家庭动态宽带用户还可选填自建的固定 IP HTTPS 中转地址与 <code>X-Proxy-Token</code>。</li>
+                <li>点击 <strong>「测试连通 / 查白名单 IP」</strong>：如果提示 <code>[40164] invalid ip xxx.xxx.xxx.xxx</code>，把提示里的 IP 复制到微信开发者平台「基础信息 → 开发密钥 → API IP 白名单」保存即可。</li>
+                <li>配置好后，点击「推送微信草稿箱」会自动把所有正文图传到微信素材库（替换外链为 <code>mmbiz.qpic.cn</code>）并上传封面图，安全停留在微信草稿箱等待你最终确认（个人未认证号可在公众号后台手动点发表，已认证号支持 API 一键发布）。</li>
               </ol>
 
-              <h4>方式 C：浏览器桥接（个人未认证订阅号）</h4>
+              <h4>方式 C：浏览器桥接（免配密钥与白名单）</h4>
               <p>
-                微信官方限制个人未认证号调用草稿箱 API（报错 <code>48001</code>）。此时点击底部 <strong>「浏览器桥接填入」</strong>，工作台会直接派发 Antigravity 内置浏览器打开公众号后台；你扫码登录一次后，Agent 会自动填入标题、作者、摘要、正文与封面并保存为草稿。
+                如果不想配置 AppSecret 或 IP 白名单（或账号暂未开通草稿箱 API 权限），点击底部 <strong>「浏览器桥接填入」</strong>，工作台会直接派发 Antigravity 内置浏览器打开公众号后台；你扫码登录一次后，Agent 会自动填入标题、作者、摘要、正文与封面并保存为草稿。
               </p>
             </>
           )}
@@ -122,7 +121,7 @@ export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModal
 
               <h4>Q2：我的 AppSecret 和文章数据存在哪里？会上传吗？</h4>
               <p>
-                所有数据仅保存在你本机的插件数据目录：<code>{dataDir}</code>（包含 <code>studio-db.json</code>、<code>media/</code> 原图和 <code>exports/</code> 导出包）。调用微信 API 时仅直连微信官方域名 <code>api.weixin.qq.com</code>，不经过任何第三方中转服务器。
+                所有数据仅保存在你本机的插件数据目录：<code>{dataDir}</code>（包含 <code>studio-db.json</code>、<code>media/</code> 原图和 <code>exports/</code> 导出包）。调用微信 API 时默认直连官方域名 <code>api.weixin.qq.com</code>；若你因动态 IP 需要，也可按需配置<strong>个人自建</strong>的固定 IP HTTPS 中转代理，绝不经过第三方公共中转服务器。
               </p>
 
               <h4>Q3：推送微信草稿箱后会自动群发给粉丝吗？</h4>

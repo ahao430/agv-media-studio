@@ -37,8 +37,8 @@ When asked to create or continue a work:
 ## 5. One-Click WeChat QR-Scan Account Setup
 When the user clicks 「一键微信扫码配置」:
 1. Delegate to the **`browser`** subagent to open `https://mp.weixin.qq.com/` and pause immediately so the user can scan the QR code on their phone.
-2. After login succeeds, inspect the account header/profile and navigate to **设置与开发 → 开发接口管理（或基本配置）**:
-   - Read the Official Account **name**, **verification status** (已认证服务号/订阅号 vs 未认证个人订阅号), and **开发者ID (AppID)** if visible.
-   - If the account is **verified** (`已认证`), save it via `configure_channel_account(name, platform="wechat", mode="direct_api", appId=..., verified=true, notes="已通过微信扫码自动读取 AppID；请在工作台补填 AppSecret 并点测试连通获取白名单 IP")` and guide the user on the single remaining step (copying AppSecret on that page).
-   - If the account is **unverified** (`个人未认证`), save it via `configure_channel_account(name, platform="wechat", mode="browser_bridge", appId=..., verified=false, notes="个人未认证号无 API 权限，已自动配置为浏览器桥接模式，可直接自动写入公众号草稿箱")`.
+2. After login succeeds, inspect **账号设置** to read the Official Account **name**, **verification status**, and **开发者ID (AppID)**.
+   - Note: Since 2025-12-01, WeChat moved **AppSecret** & **API IP Whitelist** from `mp.weixin.qq.com` to **微信开发者平台 (`https://developers.weixin.qq.com/platform/`) → 基础信息 → 开发密钥** (requires a separate QR login).
+   - Both **verified accounts** and **real-name-verified personal accounts** have full Draft Box (`draft/*`) and Permanent Material (`material/*`) API permissions (personal unverified accounts only lack `freepublish/submit`).
+   - Save via `configure_channel_account(name, platform="wechat", mode="direct_api", appId=..., appSecret=..., apiProxyUrl=..., apiProxyToken=..., verified=...)` when the user wants Direct API (and guide them to enable AppSecret + add whitelist IP or optional fixed-IP HTTPS proxy). If the user prefers zero API/whitelist setup, save with `mode="browser_bridge"`.
 3. Call `open_wechat_studio` so the Channels tab immediately displays the newly configured WeChat account.

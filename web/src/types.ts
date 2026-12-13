@@ -20,6 +20,9 @@ export interface ClientAccount {
   appId?: string;
   hasSecret?: boolean;
   appSecretMasked?: string;
+  apiProxyUrl?: string;
+  hasProxyToken?: boolean;
+  apiProxyTokenMasked?: string;
   authorDefault?: string;
   defaultThemeId?: string;
   defaultStyleId?: string;
