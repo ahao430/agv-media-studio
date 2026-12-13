@@ -209,6 +209,7 @@ const MODEL_TOOLS = [
       'com.google.antigravity/ui': {
         entrypoints: [
           { type: 'aux_pane', title: 'Media Studio', hideFloatingComposer: true },
+          { type: 'global', title: 'Media Studio' },
         ],
       },
     },
