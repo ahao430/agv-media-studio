@@ -33,3 +33,12 @@ When asked to create or continue a work:
 - **WeChat (`https://mp.weixin.qq.com/`)** or **Xiaohongshu (`https://creator.xiaohongshu.com/publish/publish`)**:
   1. Call `get_studio_context(articleId=..., includeExportHtml=true)` to get title, body, tags, compiled HTML, and local image paths.
   2. Delegate to the **`browser`** subagent: open the target creator portal, pause for QR login if needed, fill in title/body/tags/images, and save as draft (never publish without explicit user confirmation).
+
+## 5. One-Click WeChat QR-Scan Account Setup
+When the user clicks 「一键微信扫码配置」:
+1. Delegate to the **`browser`** subagent to open `https://mp.weixin.qq.com/` and pause immediately so the user can scan the QR code on their phone.
+2. After login succeeds, inspect the account header/profile and navigate to **设置与开发 → 开发接口管理（或基本配置）**:
+   - Read the Official Account **name**, **verification status** (已认证服务号/订阅号 vs 未认证个人订阅号), and **开发者ID (AppID)** if visible.
+   - If the account is **verified** (`已认证`), save it via `configure_channel_account(name, platform="wechat", mode="direct_api", appId=..., verified=true, notes="已通过微信扫码自动读取 AppID；请在工作台补填 AppSecret 并点测试连通获取白名单 IP")` and guide the user on the single remaining step (copying AppSecret on that page).
+   - If the account is **unverified** (`个人未认证`), save it via `configure_channel_account(name, platform="wechat", mode="browser_bridge", appId=..., verified=false, notes="个人未认证号无 API 权限，已自动配置为浏览器桥接模式，可直接自动写入公众号草稿箱")`.
+3. Call `open_wechat_studio` so the Channels tab immediately displays the newly configured WeChat account.

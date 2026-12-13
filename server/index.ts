@@ -297,6 +297,33 @@ const MODEL_TOOLS = [
       },
     },
   },
+  {
+    name: 'configure_channel_account',
+    title: 'Configure Media Channel Account',
+    description:
+      'Save or update a WeChat/Xiaohongshu channel account discovered via QR-scan browser setup (name, platform, mode, appId, verified status, notes).',
+    inputSchema: {
+      type: 'object',
+      required: ['name', 'platform', 'mode'],
+      properties: {
+        id: { type: 'string' },
+        name: { type: 'string' },
+        platform: {
+          type: 'string',
+          enum: ['wechat', 'xiaohongshu', 'douyin', 'bilibili', 'zhihu', 'generic'],
+        },
+        mode: {
+          type: 'string',
+          enum: ['manual', 'direct_api', 'browser_bridge'],
+        },
+        appId: { type: 'string' },
+        appSecret: { type: 'string' },
+        authorDefault: { type: 'string' },
+        verified: { type: 'boolean' },
+        notes: { type: 'string' },
+      },
+    },
+  },
 ];
 
 const APP_ONLY_META = { ui: { visibility: ['app'] } };
@@ -782,6 +809,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             storedFile,
             status: updated.status,
           },
+        );
+      }
+
+      case 'configure_channel_account': {
+        const saved = storage.upsertAccount({
+          id: typeof args.id === 'string' ? args.id : undefined,
+          name: String(args.name || '我的公众号'),
+          platform: (typeof args.platform === 'string' ? args.platform : 'wechat') as WeChatAccount['platform'],
+          mode: (typeof args.mode === 'string' ? args.mode : 'browser_bridge') as WeChatAccount['mode'],
+          appId: typeof args.appId === 'string' ? args.appId.trim() : undefined,
+          appSecret: typeof args.appSecret === 'string' ? args.appSecret.trim() : undefined,
+          authorDefault: typeof args.authorDefault === 'string' ? args.authorDefault : String(args.name || ''),
+          verified: typeof args.verified === 'boolean' ? args.verified : undefined,
+          notes: typeof args.notes === 'string' ? args.notes : undefined,
+        });
+        return okResult(
+          `Configured ${saved.platform} channel "${saved.name}" (id=${saved.id}, mode=${saved.mode}${saved.appId ? `, appId=${saved.appId}` : ''}).`,
+          { account: sanitizeAccountForClient(saved) },
         );
       }
 

@@ -8,6 +8,7 @@ import {
   BookOpen,
   CheckCircle2,
   Copy,
+  ExternalLink,
   FilePlus2,
   FileText,
   Globe,
@@ -17,6 +18,7 @@ import {
   Moon,
   Palette,
   Plus,
+  QrCode,
   RefreshCw,
   Send,
   Settings,
@@ -78,6 +80,23 @@ const STATUS_LABELS: Record<Article['status'], string> = {
   published: '已发布',
   failed: '失败',
 };
+
+const WECHAT_LINKS = {
+  mpPortal: 'https://mp.weixin.qq.com/',
+  tokenDoc: 'https://developers.weixin.qq.com/doc/offiaccount/Basic_Information/Get_access_token.html',
+  privilegesDoc:
+    'https://developers.weixin.qq.com/doc/offiaccount/Getting_Started/Explanation_of_interface_privileges.html',
+  xhsCreator: 'https://creator.xiaohongshu.com/publish/publish',
+};
+
+function HelpTip({ text }: { text: string }) {
+  return (
+    <span className="ws-tip" tabIndex={0} aria-label={text}>
+      ?
+      <span className="ws-tip-bubble">{text}</span>
+    </span>
+  );
+}
 
 async function copyRichHtml(html: string, plainText: string): Promise<boolean> {
   try {
@@ -540,6 +559,37 @@ export function AppWorkbench() {
       `3. 调用 attach_article_image(articleId="${currentArticle.id}", slotIndex=${slotIndex}, sourcePath=...) 替换并刷新 open_wechat_studio。`,
     ].join('\n');
     await dispatchToAntigravity(prompt, `已派发重绘「${slot?.label || `图 ${slotIndex}`}」`);
+  };
+
+  const openExternalUrl = useCallback(
+    async (url: string, label?: string) => {
+      const app = appRef.current;
+      try {
+        if (app) {
+          await app.openLink({ url });
+          return;
+        }
+      } catch {
+        // Fallback below
+      }
+      const ok = await copyPlainText(url);
+      showToast(ok ? `已复制「${label || '官方链接'}」，请在浏览器粘贴打开：${url}` : url);
+    },
+    [showToast],
+  );
+
+  const handleWeChatQrScanSetup = async () => {
+    const prompt = [
+      `请帮我执行 Media Studio 的「一键微信扫码配置」流程：`,
+      `1. 调用 browser 子智能体打开 https://mp.weixin.qq.com/ ，暂停等我用微信扫码登录公众号后台；`,
+      `2. 登录成功后，自动进入「设置与开发 → 开发接口管理（或基本配置）」，读取公众号名称、是否已认证以及开发者ID (AppID)；`,
+      `3. 若为已认证号，调用 configure_channel_account(platform="wechat", mode="direct_api", ...) 写入账号并提示我复制 AppSecret；若为个人未认证号，自动配置为 mode="browser_bridge"（浏览器桥接模式）；`,
+      `4. 最后调用 open_wechat_studio 刷新工作台。`,
+    ].join('\n');
+    await dispatchToAntigravity(
+      prompt,
+      '已启动「一键微信扫码配置」，请在浏览器窗格中用管理员微信扫码登录！',
+    );
   };
 
   const handleBrowserBridgePublish = async (platform: PlatformType) => {
@@ -1796,33 +1846,131 @@ export function AppWorkbench() {
         {/* TAB 4: MULTI-PLATFORM CHANNELS */}
         {tab === 'channels' && (
           <div className="ws-page">
-            <div className="ws-between">
-              <div>
-                <h3 style={{ margin: 0 }}>多平台发布渠道管理</h3>
-                <div className="ws-muted">
-                  支持微信公众号、小红书、抖音/视频号、B站、知乎。所有凭证仅保存在本机 {boot.dataDir}。
+            {/* One-Click WeChat Onboarding Banner */}
+            <div className="ws-quick-banner">
+              <div className="ws-between">
+                <div>
+                  <div className="ws-row">
+                    <strong style={{ fontSize: 14 }}>微信公众号快速接入中心</strong>
+                    <HelpTip text="支持三种接入方式：1) 一键微信扫码配置（自动识别认证类型和 AppID）；2) 手动填 API 直连（适合已认证号全自动推送草稿箱）；3) 免配置复制或浏览器桥接（适合个人未认证号）。" />
+                  </div>
+                  <div className="ws-muted" style={{ marginTop: 2 }}>
+                    不知道自己账号有没有 API 权限？直接点「一键微信扫码配置」，由内置浏览器自动识别并配好。
+                  </div>
+                </div>
+                <div className="ws-row">
+                  <button
+                    className="ws-btn ws-btn-primary"
+                    disabled={Boolean(busy)}
+                    onClick={handleWeChatQrScanSetup}
+                  >
+                    <QrCode size={14} /> 一键微信扫码配置
+                  </button>
+                  <button
+                    className="ws-btn"
+                    onClick={() =>
+                      setEditingAccount({
+                        name: '',
+                        platform: 'wechat',
+                        mode: 'direct_api',
+                        appId: '',
+                        appSecret: '',
+                        authorDefault: '',
+                        notes: '',
+                      })
+                    }
+                  >
+                    手动填 API 直连
+                  </button>
                 </div>
               </div>
-              <button
-                className="ws-btn ws-btn-primary ws-btn-sm"
-                onClick={() =>
-                  setEditingAccount({
-                    name: '',
-                    platform: 'wechat',
-                    mode: 'direct_api',
-                    appId: '',
-                    appSecret: '',
-                    authorDefault: '',
-                    notes: '',
-                  })
-                }
-              >
-                + 接入新渠道账号
-              </button>
+
+              <div className="ws-steps-inline">
+                <div className="ws-step-mini">
+                  <strong>① 获取 AppID / AppSecret</strong>
+                  登录微信公众平台 → 左侧「设置与开发」→「开发接口管理 / 基本配置」。
+                  <div style={{ marginTop: 4 }}>
+                    <button
+                      className="ws-link-btn"
+                      onClick={() => void openExternalUrl(WECHAT_LINKS.mpPortal, '微信公众平台')}
+                    >
+                      去微信公众平台获取 <ExternalLink size={11} />
+                    </button>
+                  </div>
+                </div>
+                <div className="ws-step-mini">
+                  <strong>② 配置 IP 白名单（防 40164）</strong>
+                  保存后点击下方「测试连通」，若被拦截会自动提示你的本机出口 IP，填回白名单即可。
+                  <div style={{ marginTop: 4 }}>
+                    <button
+                      className="ws-link-btn"
+                      onClick={() => void openExternalUrl(WECHAT_LINKS.tokenDoc, 'Access Token 与白名单文档')}
+                    >
+                      查看官方白名单文档 <ExternalLink size={11} />
+                    </button>
+                  </div>
+                </div>
+                <div className="ws-step-mini">
+                  <strong>③ 个人未认证号怎么办？</strong>
+                  微信不向个人未认证号开放草稿箱 API，使用「浏览器桥接」或「一键复制微信富文本」即可零障碍发布。
+                  <div style={{ marginTop: 4 }}>
+                    <button
+                      className="ws-link-btn"
+                      onClick={() => void openExternalUrl(WECHAT_LINKS.privilegesDoc, '微信接口权限说明')}
+                    >
+                      查看接口权限对照表 <ExternalLink size={11} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="ws-between">
+              <div>
+                <h3 style={{ margin: 0 }}>已接入渠道账号</h3>
+                <div className="ws-muted">
+                  支持微信公众号、小红书、抖音/视频号、B站、知乎。凭证仅保存在本机 {boot.dataDir}。
+                </div>
+              </div>
+              <div className="ws-row">
+                <button
+                  className="ws-btn ws-btn-sm"
+                  onClick={() => void openExternalUrl(WECHAT_LINKS.xhsCreator, '小红书创作服务平台')}
+                >
+                  小红书创作者后台 <ExternalLink size={11} />
+                </button>
+                <button
+                  className="ws-btn ws-btn-primary ws-btn-sm"
+                  onClick={() =>
+                    setEditingAccount({
+                      name: '',
+                      platform: 'wechat',
+                      mode: 'direct_api',
+                      appId: '',
+                      appSecret: '',
+                      authorDefault: '',
+                      notes: '',
+                    })
+                  }
+                >
+                  + 接入新渠道账号
+                </button>
+              </div>
             </div>
 
             {editingAccount && (
               <div className="ws-card">
+                <div className="ws-card-title">
+                  <span>{editingAccount.id ? '编辑渠道账号' : '配置新渠道账号'}</span>
+                  {editingAccount.platform === 'wechat' && (
+                    <button
+                      className="ws-link-btn"
+                      onClick={() => void openExternalUrl(WECHAT_LINKS.mpPortal, '微信公众平台')}
+                    >
+                      打开微信公众平台后台 <ExternalLink size={11} />
+                    </button>
+                  )}
+                </div>
                 <div className="ws-row">
                   <div className="ws-field" style={{ width: 150 }}>
                     <label>平台类型</label>
@@ -1854,8 +2002,11 @@ export function AppWorkbench() {
                       onChange={(e) => setEditingAccount({ ...editingAccount, name: e.target.value })}
                     />
                   </div>
-                  <div className="ws-field" style={{ width: 190 }}>
-                    <label>接入方式</label>
+                  <div className="ws-field" style={{ width: 195 }}>
+                    <div className="ws-field-head">
+                      <label>接入方式</label>
+                      <HelpTip text="API 直连：适合已认证号，全自动传图推草稿箱；浏览器桥接：适合个人未认证号和小红书，免配密钥；免配置：一键复制富文本粘贴。" />
+                    </div>
                     <select
                       className="ws-select"
                       value={editingAccount.mode}
@@ -1873,28 +2024,66 @@ export function AppWorkbench() {
                 </div>
 
                 {editingAccount.platform === 'wechat' && editingAccount.mode === 'direct_api' && (
-                  <div className="ws-row">
-                    <div className="ws-field" style={{ flex: 1 }}>
-                      <label>AppID</label>
-                      <input
-                        className="ws-input"
-                        placeholder="wx..."
-                        value={editingAccount.appId}
-                        onChange={(e) => setEditingAccount({ ...editingAccount, appId: e.target.value })}
-                      />
+                  <>
+                    <div className="ws-row">
+                      <div className="ws-field" style={{ flex: 1 }}>
+                        <div className="ws-field-head">
+                          <div className="ws-row" style={{ gap: 5 }}>
+                            <label>开发者 ID (AppID)</label>
+                            <HelpTip text="打开 mp.weixin.qq.com → 左侧菜单「设置与开发」→「开发接口管理 / 基本配置」→ 页面顶部即可直接复制以 wx 开头的 AppID。" />
+                          </div>
+                          <button
+                            className="ws-link-btn"
+                            onClick={() => void openExternalUrl(WECHAT_LINKS.mpPortal, '微信公众平台')}
+                          >
+                            去获取 <ExternalLink size={11} />
+                          </button>
+                        </div>
+                        <input
+                          className="ws-input"
+                          placeholder="例如：wx1234567890abcdef"
+                          value={editingAccount.appId}
+                          onChange={(e) => setEditingAccount({ ...editingAccount, appId: e.target.value })}
+                        />
+                      </div>
+                      <div className="ws-field" style={{ flex: 1 }}>
+                        <div className="ws-field-head">
+                          <div className="ws-row" style={{ gap: 5 }}>
+                            <label>开发者密码 (AppSecret)</label>
+                            <HelpTip text="在「开发接口管理 / 基本配置」中点击 AppSecret 右侧的「生成 / 重置」，管理员微信扫码验证后即可复制（微信只展示一次，编辑留空则保持原密钥不变）。" />
+                          </div>
+                          <button
+                            className="ws-link-btn"
+                            onClick={() => void openExternalUrl(WECHAT_LINKS.tokenDoc, '官方获取文档')}
+                          >
+                            获取说明 <ExternalLink size={11} />
+                          </button>
+                        </div>
+                        <input
+                          className="ws-input"
+                          type="password"
+                          placeholder="32 位开发者密码（编辑留空不变）"
+                          value={editingAccount.appSecret}
+                          onChange={(e) =>
+                            setEditingAccount({ ...editingAccount, appSecret: e.target.value })
+                          }
+                        />
+                      </div>
                     </div>
-                    <div className="ws-field" style={{ flex: 1 }}>
-                      <label>AppSecret（编辑时留空保持不变）</label>
-                      <input
-                        className="ws-input"
-                        type="password"
-                        value={editingAccount.appSecret}
-                        onChange={(e) =>
-                          setEditingAccount({ ...editingAccount, appSecret: e.target.value })
-                        }
-                      />
+
+                    <div className="ws-callout">
+                      <div style={{ flex: 1 }}>
+                        <strong>IP 白名单小贴士：</strong>保存账号后点下方「测试连通 / 查白名单 IP」。如果微信返回 <code>40164</code>，系统会直接把你的本机出口公网 IP 高亮提取出来，复制填进公众平台「基本配置 → IP白名单」即可生效。
+                      </div>
+                      <button
+                        className="ws-link-btn"
+                        style={{ flexShrink: 0 }}
+                        onClick={() => void openExternalUrl(WECHAT_LINKS.mpPortal, '配置 IP 白名单')}
+                      >
+                        去配白名单 <ExternalLink size={11} />
+                      </button>
                     </div>
-                  </div>
+                  </>
                 )}
 
                 <div className="ws-row">
