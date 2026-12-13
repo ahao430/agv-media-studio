@@ -8,6 +8,7 @@ import {
   BookOpen,
   CheckCircle2,
   Copy,
+  Download,
   ExternalLink,
   FilePlus2,
   FileText,
@@ -44,6 +45,7 @@ import type {
 import { OnboardingModal } from './components/OnboardingModal';
 import { GuideModal, type UpdateCheckResult } from './components/GuideModal';
 import { WeChatConnectWizard } from './components/WeChatConnectWizard';
+import { exportComicCompositePng } from './comicExport';
 
 type TabKey = 'studio' | 'articles' | 'templates' | 'channels';
 type ComposerSubTab = 'create' | 'editor' | 'media';
@@ -532,7 +534,7 @@ export function AppWorkbench() {
     }
 
     lines.push(
-      `请先调用 get_studio_context(templateId="${activeTemplate?.id || ''}", characterId="${character?.id || ''}", articleId="${currentArticle.id}") 获取完整模板写作提示词、画风提示词与参考图路径；创作完成后调用 save_generated_article（附带 contentType、platform、tags/novelMeta 与 imageSlots），再按需用 image-generator 并行出图并通过 attach_article_image 回填，最后调用 open_wechat_studio 刷新预览。`,
+      `请先调用 get_studio_context(templateId="${activeTemplate?.id || ''}", characterId="${character?.id || ''}", articleId="${currentArticle.id}") 获取完整模板写作提示词、画风提示词与参考图路径；创作完成后调用 save_generated_article（附带 contentType、platform、tags/novelMeta 与 imageSlots），再调用 image-generator 出图（若返回了 characterCard.referenceImagePath 请务必作为参考图传入以锁定人设一致；多图时请每批最多 2 张分批错峰调用，避免并发过多触发 429 限流）并通过 attach_article_image 回填，最后调用 open_wechat_studio 刷新预览。`,
     );
 
     await dispatchToAntigravity(
@@ -598,10 +600,32 @@ export function AppWorkbench() {
     const prompt = [
       `请为 Media Studio 作品 articleId="${currentArticle.id}" 单独重绘第 ${slotIndex} 号图片（${slot?.label || `图 ${slotIndex}`}）：`,
       `1. 先调用 get_studio_context(articleId="${currentArticle.id}") 获取模板画风、参考图与角色锚点；`,
-      `2. 结合画面描述「${slot?.caption || slot?.prompt || currentArticle.title}」使用 image-generator 重新绘制（比例参考模板 ${activeTemplate?.aspectRatio || '16:9'}）；`,
+      `2. 结合画面描述「${slot?.caption || slot?.prompt || currentArticle.title}」使用 image-generator 重新绘制（比例参考模板 ${activeTemplate?.aspectRatio || '16:9'}；若返回了 characterCard.referenceImagePath 请将其作为参考图传入以保证人物/宠物外貌一致）；`,
       `3. 调用 attach_article_image(articleId="${currentArticle.id}", slotIndex=${slotIndex}, sourcePath=...) 替换并刷新 open_wechat_studio。`,
     ].join('\n');
     await dispatchToAntigravity(prompt, `已派发重绘「${slot?.label || `图 ${slotIndex}`}」`);
+  };
+
+  const handleExportComicComposite = async () => {
+    if (!currentArticle || !active) return;
+    try {
+      setBusy('正在合成高清漫画大图...');
+      await exportComicCompositePng({
+        title: currentArticle.title,
+        author: currentArticle.author,
+        markdown: currentArticle.markdown,
+        slots: currentArticle.images,
+        imagePreviews: active.imagePreviews,
+        layout: comicLayout,
+      });
+      showToast(
+        `已合成导出「${comicLayout === 'grid' ? '四格网格' : '条漫长图'}」PNG，可直接用于公众号或小红书发布！`,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '合成导出失败', true);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const handleGenerateCharacterPortrait = async (char: CharacterCard) => {
@@ -1731,20 +1755,31 @@ export function AppWorkbench() {
                             <span style={{ fontSize: 11, color: '#94a3b8' }}>· 主角：{selectedCharacter.name}</span>
                           )}
                         </div>
-                        <div className="ws-comic-layout-switch">
+                        <div className="ws-row" style={{ gap: 6 }}>
+                          <div className="ws-comic-layout-switch">
+                            <button
+                              type="button"
+                              className={`ws-comic-layout-btn ${comicLayout === 'strip' ? 'active' : ''}`}
+                              onClick={() => setComicLayout('strip')}
+                            >
+                              条漫竖读
+                            </button>
+                            <button
+                              type="button"
+                              className={`ws-comic-layout-btn ${comicLayout === 'grid' ? 'active' : ''}`}
+                              onClick={() => setComicLayout('grid')}
+                            >
+                              四格网格
+                            </button>
+                          </div>
                           <button
                             type="button"
-                            className={`ws-comic-layout-btn ${comicLayout === 'strip' ? 'active' : ''}`}
-                            onClick={() => setComicLayout('strip')}
+                            className="ws-comic-export-btn"
+                            disabled={Boolean(busy)}
+                            onClick={() => void handleExportComicComposite()}
+                            title="按当前排版合成为一张高清 PNG 大图下载"
                           >
-                            条漫竖读
-                          </button>
-                          <button
-                            type="button"
-                            className={`ws-comic-layout-btn ${comicLayout === 'grid' ? 'active' : ''}`}
-                            onClick={() => setComicLayout('grid')}
-                          >
-                            四格网格
+                            <Download size={12} /> 导出合图
                           </button>
                         </div>
                       </div>
@@ -1762,6 +1797,29 @@ export function AppWorkbench() {
                             {activeAccount?.name || 'Media Studio'} · {currentArticle.author}
                           </div>
                           <h1>{currentArticle.title}</h1>
+                          {currentArticle.images.some((s) => s.slotIndex > 0) && (
+                            <div className="ws-comic-quick-slots">
+                              <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>快捷重绘：</span>
+                              {currentArticle.images
+                                .filter((s) => s.slotIndex > 0)
+                                .sort((a, b) => a.slotIndex - b.slotIndex)
+                                .map((slot) => {
+                                  const ready = Boolean(active?.imagePreviews[slot.slotIndex]);
+                                  return (
+                                    <button
+                                      key={slot.slotIndex}
+                                      type="button"
+                                      className={`ws-comic-slot-pill ${ready ? 'ready' : ''}`}
+                                      disabled={Boolean(busy)}
+                                      onClick={() => void handleRegenerateSlot(slot.slotIndex)}
+                                      title={`单独重绘第 ${slot.slotIndex} 格`}
+                                    >
+                                      <RefreshCw size={10} /> 第{slot.slotIndex}格
+                                    </button>
+                                  );
+                                })}
+                            </div>
+                          )}
                         </div>
                         <div dangerouslySetInnerHTML={{ __html: active?.previewHtml || '' }} />
                       </div>
@@ -1910,6 +1968,22 @@ export function AppWorkbench() {
                         >
                           <Globe size={13} /> 浏览器桥接
                         </button>
+                        {boot.accounts.some((a) => a.platform === 'xiaohongshu') && (
+                          <button
+                            className="ws-btn ws-btn-xhs"
+                            disabled={Boolean(busy)}
+                            onClick={() =>
+                              void runWithPlatformAccount(
+                                'xiaohongshu',
+                                '选择要同步草稿箱的小红书账号',
+                                '将把当前作品自动填入所选小红书账号的创作者后台草稿箱：',
+                                (acc) => handleBrowserBridgePublish('xiaohongshu', acc),
+                              )
+                            }
+                          >
+                            <Globe size={13} /> 发小红书草稿
+                          </button>
+                        )}
                         {currentArticle.wechatDraftMediaId && (
                           <button
                             className="ws-btn ws-btn-primary"

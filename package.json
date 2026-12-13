@@ -1,6 +1,6 @@
 {
   "name": "agv-wechat-studio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Antigravity MCP App workbench for WeChat Official Account AI article & anime illustration generation, inline-CSS formatting, and publishing.",
@@ -11,6 +11,7 @@
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server/index.mjs --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
     "build": "npm run sync:version && npm run build:ui && npm run build:server",
     "typecheck": "tsc --noEmit",
+    "test": "esbuild server/formatter.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/test/formatter.mjs && node --test tests/*.test.mjs",
     "install:plugin": "npm run sync:version && node scripts/install-plugin.mjs"
   },
   "dependencies": {

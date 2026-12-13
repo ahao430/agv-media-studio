@@ -21,12 +21,14 @@ When asked to create or continue a work:
    - `video_script`: 60s storyboard table (timecode, shot size, visuals, voiceover, BGM) + 16:9 keyframe `[[IMAGE_N]]` slots.
    - `article`: Clean long-form editorial article (0 inline image slots unless requested).
 3. Call `save_generated_article` with `contentType`, `platform`, `templateId`, `title`, `digest`, `markdown`, `tags` / `novelMeta`, and `imageSlots`.
-4. For each pending image slot, call the **`image-generator`** subagent (in parallel when multiple slots exist) combining the template's `visualPrompt`, `characterCard.appearanceAnchor`, and slot description (respecting `3:4` for Xiaohongshu, `21:9`/`16:9` for WeChat/Video, `4:3` for Comic).
+4. For each pending image slot, call the **`image-generator`** subagent combining the template's `visualPrompt`, `characterCard.appearanceAnchor`, and slot description (respecting `3:4` for Xiaohongshu, `21:9`/`16:9` for WeChat/Video, `4:3` for Comic):
+   - **Character Reference Passing**: Whenever `characterCard.referenceImagePath` (or `template.referenceImagePath`) is present, pass it as a reference image to `image-generator` so character hair, outfit, fur patterns, and art style remain consistent across every panel/illustration.
+   - **Quota / 429 Protection**: When generating 3 or more images, batch at most 2 `image-generator` calls at a time (staggered batches) instead of launching 4–6 concurrent calls at once, preventing 429 quota throttling.
 5. Call `attach_article_image` for each generated image path, then call `open_wechat_studio` with `{"articleId": "<id>"}` to refresh the live preview.
 
 ## 3. Single Image Regeneration
 1. Call `get_studio_context(articleId=...)`.
-2. Regenerate only the requested `slotIndex` with `image-generator`.
+2. Regenerate only the requested `slotIndex` with `image-generator` (passing `characterCard.referenceImagePath` as reference image if present).
 3. Call `attach_article_image` and refresh with `open_wechat_studio`.
 
 ## 4. Multi-Platform Browser Bridge & Draft-Box Guided Publishing
