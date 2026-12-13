@@ -1,6 +1,13 @@
 # Media Studio (WeChat Studio) — Antigravity 多平台 AI 动漫创作工作台
 
-**Media Studio (WeChat Studio)** 是一个遵循 **MCP Apps (SEP-1865)** 规范的 Google Antigravity 原生插件工作台。支持 **微信公众号图文、小红书笔记、多格漫画、连载小说、短视频分镜脚本** 五大形态，实现了 **「0 Token 本地管理 + 合规直调 Antigravity 模型与内置生图 + 微信内联 CSS 实时预览 + 三层无缝发布接入（含一键扫码与固定 IP 中转）」** 的完整闭环。
+**Media Studio (WeChat Studio)** 是一个遵循 **MCP Apps (SEP-1865)** 规范的 Google Antigravity 原生插件工作台。支持 **微信公众号图文、小红书笔记、多格漫画、连载小说、短视频分镜脚本** 五大形态，实现了 **「0 Token 本地管理 + 合规直调 Antigravity 模型与内置生图 + 微信内联 CSS 实时预览 + 三层无缝发布接入」** 的完整闭环。
+
+## 适用人群 & 为什么选 Antigravity？
+
+市面上 AI 写公众号的工具已经很多，**Media Studio 专为以下人群打造**：
+- **已有 Google / Antigravity 订阅、额度经常用不完不想浪费的用户**：**零 API Key、零额外 SaaS 会员费**，直接复用 Antigravity 自带的 Gemini 额度来批量产出高质量图文、漫画、小说与小红书笔记。
+- **看重前端排版审美与配图画质的创作者**：充分发挥 Google 模型在 **前端 HTML / 内联 CSS 排版美学** 与 **Nano Banana 原生画图** 上的强项，插画画风统一、手机端排版开箱即用。
+- **讲究省 Token 的效率派**：日常文章管理、编辑、预览、模板与账号配置全部 0 Token 本地运行，只在点击生成或单图重绘时才按需唤醒模型。
 
 ---
 
