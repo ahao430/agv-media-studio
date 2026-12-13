@@ -198,6 +198,14 @@ export function AppWorkbench() {
   >(null);
 
   const [editingChar, setEditingChar] = useState<Partial<CharacterCard> | null>(null);
+  const [accountPicker, setAccountPicker] = useState<{
+    title: string;
+    subtitle: string;
+    platform: PlatformType;
+    accounts: ClientAccount[];
+    selectedId: string;
+    onConfirm: (account: ClientAccount) => Promise<void>;
+  } | null>(null);
 
   const showToast = useCallback((text: string, isError = false) => {
     setToast({ text, isError });
@@ -613,20 +621,29 @@ export function AppWorkbench() {
     );
   };
 
-  const handleBrowserBridgePublish = async (platform: PlatformType) => {
+  const handleBrowserBridgePublish = async (platform: PlatformType, targetAccount?: ClientAccount) => {
     if (!currentArticle) return;
     const targetUrl =
       platform === 'xiaohongshu'
         ? 'https://creator.xiaohongshu.com/publish/publish'
         : 'https://mp.weixin.qq.com/';
     const platformName = PLATFORM_LABELS[platform];
+    const accLabel = targetAccount ? `（指定账号：「${targetAccount.name}」）` : '';
+
+    if (targetAccount && targetAccount.id !== currentArticle.accountId) {
+      await saveArticlePatch({ accountId: targetAccount.id, platform: targetAccount.platform }, true);
+    }
 
     const prompt = [
-      `请使用浏览器桥接模式将 Media Studio 作品 articleId="${currentArticle.id}"（标题：「${currentArticle.title}」）自动填入【${platformName}】创作者后台草稿箱：`,
+      `请使用浏览器桥接模式将 Media Studio 作品 articleId="${currentArticle.id}"（标题：「${currentArticle.title}」）自动填入【${platformName}】${accLabel}创作者后台草稿箱：`,
       `1. 先调用 get_studio_context(articleId="${currentArticle.id}", includeExportHtml=true) 获取标题、正文、标签与本地封面/配图绝对路径；`,
-      `2. 调用 browser 子智能体打开 ${targetUrl}（如未登录请暂停等我扫码），新建图文/笔记并填入标题、正文、标签与配图，最后「存草稿」（不要直接发布）。`,
+      `2. 调用 browser 子智能体打开 ${targetUrl}（如未登录或当前登录账号不是「${targetAccount?.name || platformName}」请暂停等我扫码切换），新建图文/笔记并填入标题、正文、标签与配图，最后「存草稿」（不要直接发布）。`,
     ].join('\n');
-    await dispatchToAntigravity(prompt, `已派发【${platformName}】浏览器桥接任务，请在浏览器中配合扫码登录。`);
+    await dispatchToAntigravity(
+      prompt,
+      `已派发【${platformName}${accLabel}】浏览器桥接任务，请在浏览器中配合扫码登录。`,
+      `${platformName}浏览器桥接发布`,
+    );
   };
 
   const handleCopyWeChatHtml = async () => {
@@ -669,15 +686,16 @@ export function AppWorkbench() {
     }
   };
 
-  const handlePushWeChatDraft = async () => {
+  const handlePushWeChatDraft = async (targetAccount?: ClientAccount) => {
     if (!currentArticle) return;
+    const acc = targetAccount ?? activeAccount;
     try {
-      setBusy('正在上传微信素材并推送草稿箱...');
+      setBusy(`正在推送至「${acc?.name || '微信公众号'}」草稿箱...`);
       const res = await callTool<
         ActiveArticlePayload & { uploadedCount: number; bootstrap: BootstrapPayload }
       >('app_push_wechat_draft', {
         articleId: currentArticle.id,
-        accountId: activeAccount?.id,
+        accountId: acc?.id,
       });
       setActive({
         article: res.article,
@@ -686,7 +704,7 @@ export function AppWorkbench() {
         coverPreview: res.coverPreview,
       });
       if (res.bootstrap) setBoot(res.bootstrap);
-      showToast(`已同步至微信草稿箱（上传素材 ${res.uploadedCount} 个）！`);
+      showToast(`已同步至「${acc?.name || '微信'}」草稿箱（上传素材 ${res.uploadedCount} 个）！`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '推送失败', true);
     } finally {
@@ -694,13 +712,14 @@ export function AppWorkbench() {
     }
   };
 
-  const handlePublishWeChat = async () => {
+  const handlePublishWeChat = async (targetAccount?: ClientAccount) => {
     if (!currentArticle) return;
+    const acc = targetAccount ?? activeAccount;
     try {
-      setBusy('正在提交微信发布...');
+      setBusy(`正在提交「${acc?.name || '微信公众号'}」发布...`);
       const res = await callTool<ActiveArticlePayload & { bootstrap: BootstrapPayload }>(
         'app_publish_wechat_draft',
-        { articleId: currentArticle.id, accountId: activeAccount?.id },
+        { articleId: currentArticle.id, accountId: acc?.id },
       );
       setActive({
         article: res.article,
@@ -709,13 +728,49 @@ export function AppWorkbench() {
         coverPreview: res.coverPreview,
       });
       if (res.bootstrap) setBoot(res.bootstrap);
-      showToast('已提交微信发布任务！');
+      showToast(`已提交「${acc?.name || '微信'}」发布任务！`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '发布失败', true);
     } finally {
       setBusy(null);
     }
   };
+
+  const runWithPlatformAccount = useCallback(
+    async (
+      platform: PlatformType,
+      actionTitle: string,
+      actionSubtitle: string,
+      runner: (acc: ClientAccount) => Promise<void>,
+      filterFn?: (acc: ClientAccount) => boolean,
+    ) => {
+      if (!boot) return;
+      const allForPlatform = boot.accounts.filter((a) => a.platform === platform);
+      const candidates = filterFn ? allForPlatform.filter(filterFn) : allForPlatform;
+      const list = candidates.length > 0 ? candidates : allForPlatform;
+
+      if (list.length === 0) {
+        showToast(`尚未配置「${PLATFORM_LABELS[platform]}」账号，请先在「发布渠道」中添加。`, true);
+        setTab('channels');
+        return;
+      }
+      if (list.length === 1) {
+        await runner(list[0]);
+        return;
+      }
+      const preferred =
+        list.find((a) => a.id === currentArticle?.accountId)?.id ?? list[0].id;
+      setAccountPicker({
+        title: actionTitle,
+        subtitle: actionSubtitle,
+        platform,
+        accounts: list,
+        selectedId: preferred,
+        onConfirm: runner,
+      });
+    },
+    [boot, currentArticle?.accountId, showToast],
+  );
 
   const handleCreateNewWork = async (contentType: ContentType = 'article_illustrated') => {
     try {
@@ -1478,7 +1533,14 @@ export function AppWorkbench() {
                         <button
                           className="ws-btn ws-btn-xhs"
                           disabled={Boolean(busy)}
-                          onClick={() => handleBrowserBridgePublish('xiaohongshu')}
+                          onClick={() =>
+                            void runWithPlatformAccount(
+                              'xiaohongshu',
+                              '选择要发布的小红书账号',
+                              '你配置了多个小红书账号，请选择本次要写入草稿箱的目标账号：',
+                              (acc) => handleBrowserBridgePublish('xiaohongshu', acc),
+                            )
+                          }
                         >
                           <Globe size={13} /> 浏览器桥接发布小红书
                         </button>
@@ -1491,14 +1553,29 @@ export function AppWorkbench() {
                         <button
                           className="ws-btn ws-btn-primary"
                           disabled={Boolean(busy)}
-                          onClick={handlePushWeChatDraft}
+                          onClick={() =>
+                            void runWithPlatformAccount(
+                              'wechat',
+                              '选择要推送草稿箱的公众号',
+                              '你配置了多个微信公众号，请选择本次要推送草稿箱的目标账号：',
+                              (acc) => handlePushWeChatDraft(acc),
+                              (acc) => acc.mode === 'direct_api',
+                            )
+                          }
                         >
                           <Send size={13} /> 推送微信草稿箱
                         </button>
                         <button
                           className="ws-btn"
                           disabled={Boolean(busy)}
-                          onClick={() => handleBrowserBridgePublish(currentArticle.platform)}
+                          onClick={() =>
+                            void runWithPlatformAccount(
+                              currentArticle.platform,
+                              `选择要发布的${PLATFORM_LABELS[currentArticle.platform]}账号`,
+                              '你配置了多个账号，请选择本次通过浏览器桥接写入的目标账号：',
+                              (acc) => handleBrowserBridgePublish(currentArticle.platform, acc),
+                            )
+                          }
                         >
                           <Globe size={13} /> 浏览器桥接
                         </button>
@@ -1506,7 +1583,15 @@ export function AppWorkbench() {
                           <button
                             className="ws-btn ws-btn-primary"
                             disabled={Boolean(busy)}
-                            onClick={handlePublishWeChat}
+                            onClick={() =>
+                              void runWithPlatformAccount(
+                                'wechat',
+                                '选择要提交发布的公众号',
+                                '请确认本次提交正式发布的公众号账号：',
+                                (acc) => handlePublishWeChat(acc),
+                                (acc) => acc.mode === 'direct_api',
+                              )
+                            }
                           >
                             <CheckCircle2 size={13} /> 提交发布
                           </button>
@@ -1961,17 +2046,30 @@ export function AppWorkbench() {
 
             <div className="ws-between">
               <div>
-                <h3 style={{ margin: 0 }}>已接入渠道账号</h3>
+                <h3 style={{ margin: 0 }}>
+                  已接入渠道账号（公众号 {boot.accounts.filter((a) => a.platform === 'wechat').length} 个 · 小红书{' '}
+                  {boot.accounts.filter((a) => a.platform === 'xiaohongshu').length} 个）
+                </h3>
                 <div className="ws-muted">
-                  支持微信公众号、小红书、抖音/视频号、B站、知乎。凭证仅保存在本机 {boot.dataDir}。
+                  支持多账号配置：单账号发布时直接执行，多账号发布时自动弹出账号选择框。凭证仅保存在本机 {boot.dataDir}。
                 </div>
               </div>
               <div className="ws-row">
                 <button
-                  className="ws-btn ws-btn-sm"
-                  onClick={() => void openExternalUrl(WECHAT_LINKS.xhsCreator, '小红书创作服务平台')}
+                  className="ws-btn ws-btn-xhs ws-btn-sm"
+                  onClick={() =>
+                    setEditingAccount({
+                      name: '',
+                      platform: 'xiaohongshu',
+                      mode: 'browser_bridge',
+                      appId: '',
+                      appSecret: '',
+                      authorDefault: '',
+                      notes: '',
+                    })
+                  }
                 >
-                  小红书创作者后台 <ExternalLink size={11} />
+                  + 添加小红书号
                 </button>
                 <button
                   className="ws-btn ws-btn-primary ws-btn-sm"
@@ -1987,7 +2085,7 @@ export function AppWorkbench() {
                     })
                   }
                 >
-                  + 接入新渠道账号
+                  + 添加公众号
                 </button>
               </div>
             </div>
@@ -2223,6 +2321,60 @@ export function AppWorkbench() {
           </div>
         )}
       </main>
+
+      {accountPicker && (
+        <div className="ws-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="ws-modal" style={{ maxWidth: 480 }}>
+            <div className="ws-modal-header">
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 14.5 }}>{accountPicker.title}</div>
+                <div className="ws-muted" style={{ fontSize: 11.5 }}>
+                  {accountPicker.subtitle}
+                </div>
+              </div>
+              <button className="ws-icon-btn" onClick={() => setAccountPicker(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="ws-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {accountPicker.accounts.map((acc) => (
+                <button
+                  key={acc.id}
+                  className={`ws-topic-option ${accountPicker.selectedId === acc.id ? 'active' : ''}`}
+                  style={{ width: '100%' }}
+                  onClick={() => setAccountPicker({ ...accountPicker, selectedId: acc.id })}
+                >
+                  <div className="ws-between" style={{ width: '100%' }}>
+                    <strong>{acc.name}</strong>
+                    <span className={`ws-pill ${acc.platform === 'xiaohongshu' ? 'xhs' : 'ok'}`}>
+                      {MODE_LABELS[acc.mode]}
+                    </span>
+                  </div>
+                  <div className="ws-muted" style={{ fontSize: 11.5 }}>
+                    {acc.appId ? `AppID: ${acc.appId}` : acc.notes || PLATFORM_LABELS[acc.platform]}
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="ws-modal-footer">
+              <button className="ws-btn" onClick={() => setAccountPicker(null)}>
+                取消
+              </button>
+              <button
+                className={`ws-btn ${accountPicker.platform === 'xiaohongshu' ? 'ws-btn-xhs' : 'ws-btn-primary'}`}
+                onClick={async () => {
+                  const chosen = accountPicker.accounts.find((a) => a.id === accountPicker.selectedId);
+                  const fn = accountPicker.onConfirm;
+                  setAccountPicker(null);
+                  if (chosen) await fn(chosen);
+                }}
+              >
+                确认使用该账号发布
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showOnboarding && (
         <OnboardingModal
