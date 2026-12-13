@@ -12,6 +12,7 @@ import {
 import { StudioStorage, WECHAT_THEMES } from './storage.js';
 import { compileWeChatHtml } from './formatter.js';
 import {
+  detectPublicIp,
   pushArticleToWeChatDraft,
   publishWeChatDraft,
   testWeChatConnection,
@@ -439,6 +440,12 @@ const APP_ONLY_TOOLS = [
       required: ['accountId'],
       properties: { accountId: { type: 'string' } },
     },
+    _meta: APP_ONLY_META,
+  },
+  {
+    name: 'app_get_public_ip',
+    description: 'Detect current outbound public IP for WeChat IP whitelist configuration',
+    inputSchema: { type: 'object', properties: {} },
     _meta: APP_ONLY_META,
   },
   {
@@ -976,6 +983,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case 'app_delete_account': {
         storage.deleteAccount(String(args.accountId || ''));
         return okResult('account deleted', buildBootstrapPayload() as unknown as Record<string, unknown>);
+      }
+
+      case 'app_get_public_ip': {
+        const ipInfo = await detectPublicIp();
+        return okResult(ipInfo.ip || ipInfo.error || 'unknown', ipInfo as Record<string, unknown>);
       }
 
       case 'app_test_account': {

@@ -80,20 +80,72 @@ export async function getAccessToken(account: WeChatAccount, forceRefresh = fals
   return task;
 }
 
+export async function detectPublicIp(): Promise<{ ip?: string; source?: string; error?: string }> {
+  const endpoints = [
+    { url: 'https://api.ipify.org?format=json', parse: async (r: Response) => ((await r.json()) as { ip?: string }).ip },
+    { url: 'https://ifconfig.me/ip', parse: async (r: Response) => (await r.text()).trim() },
+    { url: 'https://ipinfo.io/ip', parse: async (r: Response) => (await r.text()).trim() },
+  ];
+  for (const ep of endpoints) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(ep.url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const ip = (await ep.parse(res))?.trim();
+      if (ip && /^[0-9a-fA-F.:]+$/.test(ip)) {
+        return { ip, source: ep.url };
+      }
+    } catch {
+      // try next
+    }
+  }
+  return { error: '暂未能自动获取公网 IP，点击「测试连接并绑定」若遇 40164 也会自动提取 IP。' };
+}
+
 export async function testWeChatConnection(
   account: WeChatAccount,
-): Promise<{ ok: boolean; message: string; expiresInSec?: number }> {
+): Promise<{ ok: boolean; errcode?: number; detectedIp?: string; message: string; expiresInSec?: number }> {
   try {
-    await getAccessToken(account, true);
+    const token = await getAccessToken(account, true);
+    // Lightweight draft/batchget check to verify actual draft-box API permission (catches 48001 on unverified accounts)
+    const draftRes = await fetch(
+      `https://api.weixin.qq.com/cgi-bin/draft/batchget?access_token=${encodeURIComponent(token)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offset: 0, count: 1, no_content: 1 }),
+      },
+    );
+    const draftData = (await draftRes.json()) as {
+      total_count?: number;
+      errcode?: number;
+      errmsg?: string;
+    };
+    if (draftData.errcode && draftData.errcode !== 0) {
+      return {
+        ok: false,
+        errcode: draftData.errcode,
+        message: parseWeChatError(draftData, '草稿箱权限校验失败'),
+      };
+    }
+    const countText =
+      typeof draftData.total_count === 'number' ? `（当前草稿箱共 ${draftData.total_count} 篇）` : '';
     return {
       ok: true,
-      message: '连接成功！已获取有效 access_token，可正常上传素材与推送草稿箱。',
+      message: `连接成功！已通过 access_token 与草稿箱权限校验${countText}，可全自动传图与同步草稿。`,
       expiresInSec: 7200,
     };
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const codeMatch = /\[(\d+)\]/.exec(rawMsg);
+    const ipMatch = /当前出口 IP：([0-9a-fA-F.:]+)/.exec(rawMsg);
     return {
       ok: false,
-      message: err instanceof Error ? err.message : String(err),
+      errcode: codeMatch ? Number(codeMatch[1]) : undefined,
+      detectedIp: ipMatch ? ipMatch[1] : undefined,
+      message: rawMsg,
     };
   }
 }

@@ -43,6 +43,7 @@ import type {
 } from './types';
 import { OnboardingModal } from './components/OnboardingModal';
 import { GuideModal } from './components/GuideModal';
+import { WeChatConnectWizard } from './components/WeChatConnectWizard';
 
 type TabKey = 'studio' | 'articles' | 'templates' | 'channels';
 type ComposerSubTab = 'create' | 'editor' | 'media';
@@ -166,6 +167,7 @@ export function AppWorkbench() {
   const [mobilePane, setMobilePane] = useState<'composer' | 'preview'>('composer');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showWeChatWizard, setShowWeChatWizard] = useState(false);
 
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [active, setActive] = useState<ActiveArticlePayload | null>(null);
@@ -1979,6 +1981,13 @@ export function AppWorkbench() {
                 </div>
                 <div className="ws-row">
                   <button
+                    className="ws-btn ws-btn-ai"
+                    style={{ padding: '7px 12px', fontSize: 12 }}
+                    onClick={() => setShowWeChatWizard(true)}
+                  >
+                    <Sparkles size={13} /> 极简接入向导（推荐）
+                  </button>
+                  <button
                     className="ws-btn ws-btn-primary"
                     disabled={Boolean(busy)}
                     onClick={handleWeChatQrScanSetup}
@@ -2374,6 +2383,24 @@ export function AppWorkbench() {
             </div>
           </div>
         </div>
+      )}
+
+      {showWeChatWizard && (
+        <WeChatConnectWizard
+          callTool={callTool}
+          openExternalUrl={openExternalUrl}
+          onCopyText={async (text, notice) => {
+            const ok = await copyPlainText(text);
+            showToast(ok ? notice : text);
+          }}
+          onDispatchAi={dispatchToAntigravity}
+          onBootstrapUpdate={(nextBoot) => {
+            setBoot(nextBoot);
+            if (nextBoot.active) setActive(nextBoot.active);
+          }}
+          onToast={showToast}
+          onClose={() => setShowWeChatWizard(false)}
+        />
       )}
 
       {showOnboarding && (
