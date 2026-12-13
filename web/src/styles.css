@@ -524,6 +524,7 @@ body,
 
 .ws-btn-primary:hover:not(:disabled) {
   background: var(--ws-brand-hover);
+  color: #ffffff;
 }
 
 .ws-btn-xhs {
@@ -533,6 +534,8 @@ body,
 }
 
 .ws-btn-xhs:hover:not(:disabled) {
+  background: var(--ws-xhs);
+  color: #ffffff;
   filter: brightness(1.06);
 }
 
@@ -545,7 +548,10 @@ body,
 }
 
 .ws-btn-ai:hover:not(:disabled) {
-  filter: brightness(1.07);
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  border-color: transparent;
+  color: #ffffff;
+  filter: brightness(1.08);
 }
 
 .ws-btn-danger {
