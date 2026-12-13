@@ -69,6 +69,7 @@ export interface CharacterCard {
   role: string;
   appearanceAnchor: string;
   personality: string;
+  referencePreview: string | null;
 }
 
 export interface WeChatTheme {

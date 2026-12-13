@@ -94,7 +94,255 @@ function renderImageFigure(
 </section>`;
 }
 
+interface ComicLine {
+  kind: 'narration' | 'dialogue' | 'sfx' | 'note';
+  speaker?: string;
+  text: string;
+}
+
+interface ComicPanel {
+  index: number;
+  actBadge: string;
+  title: string;
+  slotNumber?: number;
+  imageCaption?: string;
+  lines: ComicLine[];
+}
+
+function stripOuterQuotes(s: string): string {
+  return s.replace(/^[「“"『]+/, '').replace(/[」”"』]+$/, '').trim();
+}
+
+function stripBold(s: string): string {
+  return s.replace(/\*\*/g, '').trim();
+}
+
+function parseComicLine(rawLine: string): ComicLine | null {
+  const cleaned = rawLine.trim();
+  if (!cleaned || /^(-{3,}|\*{3,}|_{3,})$/.test(cleaned)) return null;
+
+  // Blockquote -> narration (or trailer/epilogue handled at panel level)
+  if (cleaned.startsWith('>')) {
+    const inner = cleaned.replace(/^>\s?/, '').trim();
+    const m = /^(?:\*\*|【)?(?:旁白|画外音|场景|解说)(?:\*\*|】)?\s*[:：]\s*(.+)$/.exec(inner);
+    return { kind: 'narration', text: stripBold(m ? m[1] : inner) };
+  }
+
+  // Strip leading list marker
+  const line = cleaned.replace(/^[-*+]\s+/, '').trim();
+
+  // SFX / 拟声词 / 音效
+  const sfxMatch = /^(?:\*\*|【)?(?:拟声词|音效|SFX|声效)(?:\*\*|】)?\s*[:：]\s*(.+)$/i.exec(line);
+  if (sfxMatch) {
+    return { kind: 'sfx', text: stripBold(sfxMatch[1]) };
+  }
+
+  // Narration in list or plain line
+  const narMatch = /^(?:\*\*|【)?(?:旁白|画外音|场景|镜头|动作)(?:\*\*|】)?\s*[:：]\s*(.+)$/.exec(line);
+  if (narMatch) {
+    return { kind: 'narration', text: stripBold(narMatch[1]) };
+  }
+
+  // Dialogue: **角色名**：「台词」 or 【角色名】：台词 or 角色名：「台词」
+  const dlgMatch = /^(?:\*\*([^*\n]{1,18})\*\*|【([^】\n]{1,18})】|([^\s:：*#\[\]]{1,12}))\s*[:：]\s*(.+)$/.exec(line);
+  if (dlgMatch) {
+    const speaker = (dlgMatch[1] || dlgMatch[2] || dlgMatch[3] || '').trim();
+    const content = stripOuterQuotes(stripBold(dlgMatch[4]));
+    if (speaker && content) {
+      return { kind: 'dialogue', speaker, text: content };
+    }
+  }
+
+  return { kind: 'note', text: stripBold(line) };
+}
+
+function extractActBadge(heading: string, fallbackIndex: number): { badge: string; title: string } {
+  const actMatch = /第\s*\d+\s*格\s*[｜|·\-：:]?\s*(起|承|转|合)?\s*[：:｜|\-]?\s*(.*)$/.exec(heading);
+  if (actMatch) {
+    const act = actMatch[1] || `0${fallbackIndex}`.slice(-2);
+    const title = (actMatch[2] || heading).trim();
+    return { badge: act, title };
+  }
+  const simpleAct = /^(起|承|转|合)\s*[：:｜|\-]\s*(.*)$/.exec(heading);
+  if (simpleAct) {
+    return { badge: simpleAct[1], title: (simpleAct[2] || simpleAct[1]).trim() };
+  }
+  return { badge: `0${fallbackIndex}`.slice(-2), title: heading.trim() };
+}
+
+function compileComicHtml(article: Article, options: FormatOptions): string {
+  const { theme, resolveImageSrc, showPlaceholders } = options;
+  const rawLines = (article.markdown || '').replace(/\r\n/g, '\n').split('\n');
+
+  const panels: ComicPanel[] = [];
+  let introLines: string[] = [];
+  let epilogueLines: string[] = [];
+  let current: ComicPanel | null = null;
+
+  const createPanel = (title?: string): ComicPanel => {
+    const idx = panels.length + 1;
+    const { badge, title: cleanTitle } = title
+      ? extractActBadge(title, idx)
+      : { badge: `0${idx}`.slice(-2), title: `第 ${idx} 格` };
+    const panel: ComicPanel = {
+      index: idx,
+      actBadge: badge,
+      title: cleanTitle,
+      lines: [],
+    };
+    panels.push(panel);
+    return panel;
+  };
+
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+
+    // Trailing epilogue / next episode teaser
+    if (
+      /^>\s*(?:\*\*|【)?(?:下集预告|彩蛋|下期预告|作者吐槽)(?:\*\*|】)?\s*[:：]/.test(trimmed) ||
+      /^(?:\*\*|【)?(?:下集预告|彩蛋|下期预告)(?:\*\*|】)?\s*[:：]/.test(trimmed)
+    ) {
+      epilogueLines.push(trimmed.replace(/^>\s?/, ''));
+      continue;
+    }
+
+    // Panel heading
+    const headingMatch = /^#{1,3}\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      current = createPanel(headingMatch[1].trim());
+      continue;
+    }
+
+    // Image slot
+    const slotMatch = /^\[\[IMAGE_(\d+)(?:\s*[:：]\s*(.+?))?\]\]$/.exec(trimmed);
+    if (slotMatch) {
+      const slotNum = Number.parseInt(slotMatch[1], 10);
+      const cap = (slotMatch[2] || '').trim();
+      if (!current || current.slotNumber !== undefined) {
+        current = createPanel(`第 ${panels.length + 1} 格`);
+      }
+      current.slotNumber = slotNum;
+      current.imageCaption = cap;
+      continue;
+    }
+
+    if (!current) {
+      introLines.push(trimmed);
+      continue;
+    }
+
+    const parsed = parseComicLine(trimmed);
+    if (parsed) {
+      current.lines.push(parsed);
+    }
+  }
+
+  // Fallback: if no panels were parsed from markdown, build panels from image slots 1..N
+  if (panels.length === 0) {
+    const contentSlots = article.images.filter((img) => img.slotIndex > 0);
+    for (const slot of contentSlots) {
+      const p = createPanel(slot.label || `第 ${slot.slotIndex} 格`);
+      p.slotNumber = slot.slotIndex;
+      p.imageCaption = slot.caption;
+    }
+  }
+
+  const speakerPalette = [
+    { bg: '#FFFFFF', border: '#1E293B', tagBg: theme.accent, tagColor: '#FFFFFF' },
+    { bg: '#F8FAFC', border: '#334155', tagBg: '#1E293B', tagColor: '#FFFFFF' },
+    { bg: '#FEFCE8', border: '#CA8A04', tagBg: '#CA8A04', tagColor: '#FFFFFF' },
+  ];
+  const speakerMap = new Map<string, number>();
+
+  const panelHtmlList = panels.map((panel) => {
+    const slotNum = panel.slotNumber ?? panel.index;
+    const slot = article.images.find((img) => img.slotIndex === slotNum);
+    const src = slot ? resolveImageSrc(slot) : undefined;
+    const caption = slot?.caption || panel.imageCaption || '';
+
+    const artBlock = src
+      ? `<div style="position:relative;background:#0F172A;border-bottom:2px solid #1E293B;overflow:hidden;">
+  <img src="${src}" alt="${escapeHtml(caption || panel.title)}" style="display:block;width:100%;height:auto;" />
+</div>`
+      : showPlaceholders
+        ? `<div style="padding:36px 16px;background:linear-gradient(135deg,${theme.accentSoft} 0%,#F8FAFC 100%);border-bottom:2px solid #1E293B;text-align:center;">
+  <div style="display:inline-block;padding:3px 10px;border-radius:999px;background:${theme.accent};color:#FFFFFF;font-size:11px;font-weight:800;margin-bottom:8px;">PANEL #${slotNum} · 待绘制漫格</div>
+  <p style="margin:0;font-size:12.5px;line-height:1.55;color:${theme.mutedColor};">${escapeHtml(caption || '点击左侧「一键 AI 生成」或配图槽「AI 重绘」生成全彩漫格')}</p>
+</div>`
+        : '';
+
+    const scriptBlocks = panel.lines
+      .map((item) => {
+        if (item.kind === 'narration') {
+          return `<div style="margin:8px 0;padding:8px 11px;background:#FFFBEB;border:1.5px solid #1E293B;border-left:4px solid ${theme.accent};border-radius:6px;font-size:13px;line-height:1.65;color:#1E293B;">
+  <span style="font-weight:800;color:${theme.accent};margin-right:4px;">旁白</span>${renderInlineMarkdown(item.text, theme)}
+</div>`;
+        }
+        if (item.kind === 'sfx') {
+          return `<div style="margin:6px 0;text-align:right;">
+  <span style="display:inline-block;padding:2px 10px;background:#1E293B;color:#FDE047;border-radius:999px;font-size:12px;font-weight:900;letter-spacing:1px;font-style:italic;">✦ ${escapeHtml(item.text)}</span>
+</div>`;
+        }
+        if (item.kind === 'dialogue' && item.speaker) {
+          if (!speakerMap.has(item.speaker)) {
+            speakerMap.set(item.speaker, speakerMap.size % speakerPalette.length);
+          }
+          const idx = speakerMap.get(item.speaker) ?? 0;
+          const style = speakerPalette[idx];
+          const isRight = idx % 2 === 1;
+          return `<div style="margin:9px 0;display:flex;flex-direction:column;align-items:${isRight ? 'flex-end' : 'flex-start'};">
+  <span style="display:inline-block;margin-bottom:4px;padding:1px 8px;border-radius:999px;background:${style.tagBg};color:${style.tagColor};font-size:11px;font-weight:700;">${escapeHtml(item.speaker)}</span>
+  <div style="max-width:92%;padding:9px 13px;background:${style.bg};border:1.8px solid ${style.border};border-radius:${isRight ? '14px 4px 14px 14px' : '4px 14px 14px 14px'};box-shadow:2px 2px 0 rgba(15,23,42,0.12);font-size:14px;line-height:1.65;color:#111827;font-weight:500;">${renderInlineMarkdown(item.text, theme)}</div>
+</div>`;
+        }
+        return `<p style="margin:6px 0;font-size:13px;line-height:1.6;color:${theme.mutedColor};">${renderInlineMarkdown(item.text, theme)}</p>`;
+      })
+      .join('\n');
+
+    return `<section data-comic-panel="1" style="margin:0 0 18px;background:#FFFFFF;border:2px solid #1E293B;border-radius:12px;overflow:hidden;box-shadow:4px 4px 0 rgba(15,23,42,0.12);">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:#1E293B;color:#FFFFFF;">
+    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+      <span style="display:inline-block;padding:1px 8px;border-radius:6px;background:${theme.accent};color:#FFFFFF;font-size:11.5px;font-weight:800;letter-spacing:0.5px;">${escapeHtml(panel.actBadge)}</span>
+      <span style="font-size:13px;font-weight:700;color:#F8FAFC;">${escapeHtml(panel.title)}</span>
+    </div>
+    <span style="font-size:11px;color:#94A3B8;font-weight:700;">#${String(panel.index).padStart(2, '0')}</span>
+  </div>
+  ${artBlock}
+  ${
+    scriptBlocks
+      ? `<div style="padding:10px 12px 12px;background:#FAFAFA;">${scriptBlocks}</div>`
+      : ''
+  }
+</section>`;
+  });
+
+  const introBlock =
+    introLines.length > 0
+      ? `<div style="margin:0 0 14px;padding:9px 12px;background:${theme.accentSoft};border:1.5px dashed ${theme.accent};border-radius:10px;font-size:13px;line-height:1.65;color:${theme.textColor};">${introLines.map((l) => renderInlineMarkdown(l, theme)).join('<br />')}</div>`
+      : '';
+
+  const epilogueBlock =
+    epilogueLines.length > 0
+      ? `<section style="margin:14px 0 6px;padding:11px 14px;background:#1E293B;color:#F8FAFC;border-radius:10px;font-size:13px;line-height:1.65;box-shadow:3px 3px 0 ${theme.accent};">${epilogueLines.map((l) => renderInlineMarkdown(l, theme)).join('<br />')}</section>`
+      : '';
+
+  const aiBadge = article.includeAiBadge
+    ? `<section style="margin:18px 0 4px;padding:8px 12px;border-radius:8px;background:${theme.accentSoft};border:1px solid ${theme.borderColor};font-size:11.5px;line-height:1.5;color:${theme.mutedColor};text-align:center;">✨ 本篇漫画分镜与全彩插画由 AI 辅助创作生成</section>`
+    : '';
+
+  return `<section style="background:${theme.bgColor};color:${theme.textColor};font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;padding:4px 2px;word-break:break-word;">
+${introBlock}
+<div data-comic-strip="1">${panelHtmlList.join('\n')}</div>
+${epilogueBlock}
+${aiBadge}
+</section>`;
+}
+
 export function compileWeChatHtml(article: Article, options: FormatOptions): string {
+  if (article.contentType === 'comic') {
+    return compileComicHtml(article, options);
+  }
   const { theme } = options;
   const lines = (article.markdown || '').replace(/\r\n/g, '\n').split('\n');
   const blocks: string[] = [];

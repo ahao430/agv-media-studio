@@ -15,7 +15,7 @@ When asked to create or continue a work:
 1. Call `get_studio_context` first with `templateId`, `characterId`, and/or `articleId` to read the template's `writingPrompt`, `visualPrompt`, `negativePrompt`, `aspectRatio`, `referenceImagePath` (if any), and character appearance anchor.
 2. Follow the requested `contentType`:
    - `article_illustrated`: Mobile-friendly WeChat article with `[[IMAGE_1: caption]]` slots.
-   - `comic`: Structured 4-panel (or multi-panel) comic script with clear dialogue/narration and `[[IMAGE_1..N]]` slots locked to the character card.
+   - `comic`: Structured 4-panel (or multi-panel) manga/comic script — NEVER write long blog prose! Use `## 第1格｜起：...` through `## 第4格｜合：...` (or `## 第N格｜标题`), immediately followed by `[[IMAGE_N: visual framing & acting]]`, then compact manga script lines (`> **旁白**：...`, `- **角色名**：「台词」`, `- **拟声词**：...`). Lock every panel's image prompt strictly to `characterCard.appearanceAnchor` and forbid in-image text/speech bubbles so the studio renders crisp comic bubbles cleanly.
    - `novel`: Engaging ~1800-2500 Chinese char novel chapter with literary pacing, vivid dialogue, cliffhanger ending, 1-2 `[[IMAGE_N]]` scene slots, and updated `novelMeta` (`seriesTitle`, `chapterNumber`, `chapterTitle`, `worldBible`, `previousSummary`). When continuing a previous chapter, maintain strict continuity with `worldBible` and `previousSummary`.
    - `xiaohongshu`: Catchy <=20-char title, concise emoji-friendly paragraphs, 3:4 vertical `[[IMAGE_N]]` slots, and 5-8 relevant `tags`.
    - `video_script`: 60s storyboard table (timecode, shot size, visuals, voiceover, BGM) + 16:9 keyframe `[[IMAGE_N]]` slots.
@@ -29,10 +29,12 @@ When asked to create or continue a work:
 2. Regenerate only the requested `slotIndex` with `image-generator`.
 3. Call `attach_article_image` and refresh with `open_wechat_studio`.
 
-## 4. Multi-Platform Browser Bridge Publishing
+## 4. Multi-Platform Browser Bridge & Draft-Box Guided Publishing
 - **WeChat (`https://mp.weixin.qq.com/`)** or **Xiaohongshu (`https://creator.xiaohongshu.com/publish/publish`)**:
   1. Call `get_studio_context(articleId=..., includeExportHtml=true)` to get title, body, tags, compiled HTML, and local image paths.
   2. Delegate to the **`browser`** subagent: open the target creator portal, pause for QR login if needed, fill in title/body/tags/images, and save as draft (never publish without explicit user confirmation).
+- **WeChat Draft-Box Guided Publish (when user clicks 「打开草稿箱发布」)**:
+  1. Delegate to the **`browser`** subagent to open `https://mp.weixin.qq.com/`, pause for QR login if not logged in, navigate to **内容管理 → 草稿箱**, open the synced draft, and pause so the user can inspect and complete final 「发表」 + WeChat QR confirmation.
 
 ## 5. One-Click WeChat QR-Scan Account Setup
 When the user clicks 「一键微信扫码配置」:

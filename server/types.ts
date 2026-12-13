@@ -72,6 +72,8 @@ export interface CharacterCard {
   role: string;
   appearanceAnchor: string;
   personality: string;
+  /** Built-in SVG portrait data URL or custom reference image filename in <dataDir>/media/ */
+  referenceImageData?: string;
   referenceImageFile?: string;
   createdAt: string;
 }

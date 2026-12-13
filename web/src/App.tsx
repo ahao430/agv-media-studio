@@ -179,7 +179,8 @@ export function AppWorkbench() {
   // Composer state
   const [topic, setTopic] = useState('');
   const [imageCount, setImageCount] = useState(3);
-  const [useBgSession, setUseBgSession] = useState(true);
+  const [useBgSession, setUseBgSession] = useState(false);
+  const [comicLayout, setComicLayout] = useState<'strip' | 'grid'>('strip');
 
   // Works list filters
   const [searchText, setSearchText] = useState('');
@@ -203,7 +204,9 @@ export function AppWorkbench() {
     (Partial<CreationTemplate> & { referenceImageDataUrl?: string }) | null
   >(null);
 
-  const [editingChar, setEditingChar] = useState<Partial<CharacterCard> | null>(null);
+  const [editingChar, setEditingChar] = useState<
+    (Partial<CharacterCard> & { referenceImageDataUrl?: string }) | null
+  >(null);
   const [accountPicker, setAccountPicker] = useState<{
     title: string;
     subtitle: string;
@@ -335,6 +338,11 @@ export function AppWorkbench() {
     const exact = boot.templates.filter((t) => t.contentType === currentArticle.contentType);
     return exact.length > 0 ? exact : boot.templates;
   }, [boot, currentArticle]);
+
+  const selectedCharacter = useMemo(() => {
+    if (!boot || !currentArticle?.characterId) return null;
+    return boot.characterCards.find((c) => c.id === currentArticle.characterId) ?? null;
+  }, [boot, currentArticle?.characterId]);
 
   const articleStats = useMemo(() => {
     const md = currentArticle?.markdown || '';
@@ -596,6 +604,16 @@ export function AppWorkbench() {
     await dispatchToAntigravity(prompt, `已派发重绘「${slot?.label || `图 ${slotIndex}`}」`);
   };
 
+  const handleGenerateCharacterPortrait = async (char: CharacterCard) => {
+    const prompt = [
+      `请为 Media Studio 角色卡「${char.name}」(characterId="${char.id}"，定位：${char.role}) 生成一张 1:1 真实日系动漫角色立绘参考图：`,
+      `1. 严格遵循角色外貌锚点：${char.appearanceAnchor || char.name}`,
+      `2. 性格气质：${char.personality || '生动有表现力'}；构图要求：居中半身/头像立绘、干净线条、柔和粉彩背景、严格无文字无水印；`,
+      `3. 使用 image-generator 生成图片后，调用 attach_character_image(characterId="${char.id}", sourcePath=...) 绑定到该角色卡，最后调用 open_wechat_studio 刷新预览。`,
+    ].join('\n');
+    await dispatchToAntigravity(prompt, `已派发为「${char.name}」生成 AI 角色立绘！`);
+  };
+
   const openExternalUrl = useCallback(
     async (url: string, label?: string) => {
       const app = appRef.current;
@@ -721,25 +739,18 @@ export function AppWorkbench() {
   const handlePublishWeChat = async (targetAccount?: ClientAccount) => {
     if (!currentArticle) return;
     const acc = targetAccount ?? activeAccount;
-    try {
-      setBusy(`正在提交「${acc?.name || '微信公众号'}」发布...`);
-      const res = await callTool<ActiveArticlePayload & { bootstrap: BootstrapPayload }>(
-        'app_publish_wechat_draft',
-        { articleId: currentArticle.id, accountId: acc?.id },
-      );
-      setActive({
-        article: res.article,
-        previewHtml: res.previewHtml,
-        imagePreviews: res.imagePreviews,
-        coverPreview: res.coverPreview,
-      });
-      if (res.bootstrap) setBoot(res.bootstrap);
-      showToast(`已提交「${acc?.name || '微信'}」发布任务！`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '发布失败', true);
-    } finally {
-      setBusy(null);
-    }
+    const accLabel = acc ? `（指定账号：「${acc.name}」）` : '';
+    const prompt = [
+      `请使用浏览器打开微信公众号后台，引导我将已同步到草稿箱的作品 articleId="${currentArticle.id}"（标题：「${currentArticle.title}」）从草稿箱正式发布${accLabel}：`,
+      `1. 调用 browser 子智能体打开 https://mp.weixin.qq.com/（如未登录或当前账号不是「${acc?.name || '目标公众号'}」，请立即暂停等我扫码登录/切换）；`,
+      `2. 登录成功后，在左侧菜单进入「内容管理 → 草稿箱」，找到标题包含「${currentArticle.title.slice(0, 24)}」的草稿并打开编辑/预览页；`,
+      `3. 帮我核对标题、封面与正文排版无误后，定位到「发表」按钮（不要擅自替我完成最终群发确认），暂停引导我点击「发表」并用手机微信扫码完成发布。`,
+    ].join('\n');
+    await dispatchToAntigravity(
+      prompt,
+      `已打开浏览器引导从「${acc?.name || '微信公众号'}」草稿箱发布，请在浏览器窗格配合扫码！`,
+      '公众号草稿箱引导发布',
+    );
   };
 
   const runWithPlatformAccount = useCallback(
@@ -1305,59 +1316,121 @@ export function AppWorkbench() {
                         />
                       </div>
 
+                      {/* 4. Visual Character Card Selector + Live Preview */}
+                      <div>
+                        <div className="ws-section-label">
+                          <span>4. 主角设定卡（锁定漫画/插画人物外观）</span>
+                          <button
+                            className="ws-btn ws-btn-sm"
+                            style={{ padding: '2px 7px', fontSize: 11 }}
+                            onClick={() => setTab('templates')}
+                          >
+                            管理角色
+                          </button>
+                        </div>
+                        <div className="ws-char-grid">
+                          <button
+                            type="button"
+                            className={`ws-char-option ${!currentArticle.characterId ? 'active' : ''}`}
+                            onClick={() => void saveArticlePatch({ characterId: '' }, true)}
+                          >
+                            <div className="ws-char-avatar-empty">自由发挥</div>
+                            <strong>不限定主角</strong>
+                            <span>按题材生成</span>
+                          </button>
+                          {boot.characterCards.map((c) => (
+                            <button
+                              type="button"
+                              key={c.id}
+                              className={`ws-char-option ${currentArticle.characterId === c.id ? 'active' : ''}`}
+                              onClick={() => void saveArticlePatch({ characterId: c.id }, true)}
+                            >
+                              {c.referencePreview ? (
+                                <img className="ws-char-avatar" src={c.referencePreview} alt={c.name} />
+                              ) : (
+                                <div className="ws-char-avatar-empty">{c.name.slice(0, 2)}</div>
+                              )}
+                              <strong>{c.name}</strong>
+                              <span>{c.role}</span>
+                            </button>
+                          ))}
+                        </div>
+
+                        {selectedCharacter && (
+                          <div className="ws-char-preview">
+                            {selectedCharacter.referencePreview && (
+                              <img
+                                className="ws-char-preview-img"
+                                src={selectedCharacter.referencePreview}
+                                alt={selectedCharacter.name}
+                              />
+                            )}
+                            <div className="ws-char-preview-meta">
+                              <div className="ws-between" style={{ gap: 6 }}>
+                                <div className="ws-row" style={{ gap: 6 }}>
+                                  <strong style={{ fontSize: 12 }}>{selectedCharacter.name}</strong>
+                                  <span className="ws-pill ai">{selectedCharacter.role}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="ws-btn ws-btn-ai ws-btn-sm"
+                                  style={{ padding: '2px 7px', fontSize: 10.5 }}
+                                  disabled={Boolean(busy)}
+                                  onClick={() => void handleGenerateCharacterPortrait(selectedCharacter)}
+                                >
+                                  <Sparkles size={10} /> AI 重绘立绘
+                                </button>
+                              </div>
+                              {selectedCharacter.personality && (
+                                <div style={{ fontSize: 11.5, color: 'var(--ws-text)' }}>
+                                  性格：{selectedCharacter.personality}
+                                </div>
+                              )}
+                              <div className="ws-char-preview-anchor" title={selectedCharacter.appearanceAnchor}>
+                                外貌锚点：{selectedCharacter.appearanceAnchor || '未填写'}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       {/* Compact inline options */}
                       <div className="ws-row">
-                        <div className="ws-field" style={{ flex: 1 }}>
-                          <label>主角设定卡</label>
-                          <select
-                            className="ws-select"
-                            value={currentArticle.characterId || ''}
-                            onChange={(e) => void saveArticlePatch({ characterId: e.target.value }, true)}
-                          >
-                            <option value="">不限定固定主角</option>
-                            {boot.characterCards.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="ws-field" style={{ width: 112 }}>
-                          <label>配图数量</label>
+                        <div className="ws-field" style={{ width: 122 }}>
+                          <label>配图 / 漫格数</label>
                           <select
                             className="ws-select"
                             value={imageCount}
                             onChange={(e) => setImageCount(Number(e.target.value))}
                           >
                             <option value={0}>纯文字 (0 图)</option>
-                            {[1, 2, 3, 4, 5].map((n) => (
+                            {[1, 2, 3, 4, 5, 6].map((n) => (
                               <option key={n} value={n}>
-                                {n} 张 + 封面
+                                {currentArticle.contentType === 'comic' ? `${n} 格 + 封面` : `${n} 张 + 封面`}
                               </option>
                             ))}
                           </select>
                         </div>
-                      </div>
-
-                      <div className="ws-field">
-                        <label>目标发布渠道</label>
-                        <select
-                          className="ws-select"
-                          value={currentArticle.accountId || ''}
-                          onChange={(e) => {
-                            const acc = boot.accounts.find((a) => a.id === e.target.value);
-                            void saveArticlePatch(
-                              { accountId: e.target.value, platform: acc?.platform ?? currentArticle.platform },
-                              true,
-                            );
-                          }}
-                        >
-                          {boot.accounts.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              [{PLATFORM_LABELS[a.platform]}] {a.name}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="ws-field" style={{ flex: 1 }}>
+                          <label>目标发布渠道</label>
+                          <select
+                            className="ws-select"
+                            value={currentArticle.accountId || ''}
+                            onChange={(e) => {
+                              const acc = boot.accounts.find((a) => a.id === e.target.value);
+                              void saveArticlePatch(
+                                { accountId: e.target.value, platform: acc?.platform ?? currentArticle.platform },
+                                true,
+                              );
+                            }}
+                          >
+                            {boot.accounts.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                [{PLATFORM_LABELS[a.platform]}] {a.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
                       <label className="ws-checkbox">
@@ -1366,7 +1439,9 @@ export function AppWorkbench() {
                           checked={useBgSession}
                           onChange={(e) => setUseBgSession(e.target.checked)}
                         />
-                        <span>独立后台会话生成（不污染当前对话）</span>
+                        <span>
+                          改为独立后台新会话生成（默认直接使用左侧当前会话）
+                        </span>
                       </label>
 
                       <button
@@ -1624,7 +1699,65 @@ export function AppWorkbench() {
                 </div>
 
                 <div className="ws-stage-canvas">
-                  {currentArticle.contentType === 'novel' ? (
+                  {currentArticle.contentType === 'comic' ? (
+                    /* Dedicated Comic / 4-Koma Manga Reader Preview */
+                    <article className="ws-comic-reader" data-layout={comicLayout}>
+                      <div className="ws-comic-masthead">
+                        <div className="ws-row" style={{ gap: 7 }}>
+                          <span
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: 6,
+                              background: '#ec4899',
+                              color: '#fff',
+                              fontSize: 10.5,
+                              fontWeight: 800,
+                              letterSpacing: 0.5,
+                            }}
+                          >
+                            COMIC
+                          </span>
+                          <strong style={{ fontSize: 12.5 }}>漫画分镜专属预览</strong>
+                          {selectedCharacter && (
+                            <span style={{ fontSize: 11, color: '#94a3b8' }}>· 主角：{selectedCharacter.name}</span>
+                          )}
+                        </div>
+                        <div className="ws-comic-layout-switch">
+                          <button
+                            type="button"
+                            className={`ws-comic-layout-btn ${comicLayout === 'strip' ? 'active' : ''}`}
+                            onClick={() => setComicLayout('strip')}
+                          >
+                            条漫竖读
+                          </button>
+                          <button
+                            type="button"
+                            className={`ws-comic-layout-btn ${comicLayout === 'grid' ? 'active' : ''}`}
+                            onClick={() => setComicLayout('grid')}
+                          >
+                            四格网格
+                          </button>
+                        </div>
+                      </div>
+                      <div className="ws-comic-body">
+                        {active?.coverPreview && (
+                          <img
+                            className="ws-phone-cover"
+                            src={active.coverPreview}
+                            alt="漫画封面"
+                            style={{ border: '2px solid #1e293b', borderRadius: 10, marginBottom: 12 }}
+                          />
+                        )}
+                        <div className="ws-comic-title-bar">
+                          <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>
+                            {activeAccount?.name || 'Media Studio'} · {currentArticle.author}
+                          </div>
+                          <h1>{currentArticle.title}</h1>
+                        </div>
+                        <div dangerouslySetInnerHTML={{ __html: active?.previewHtml || '' }} />
+                      </div>
+                    </article>
+                  ) : currentArticle.contentType === 'novel' ? (
                     /* Novel Reader Preview */
                     <article className="ws-novel-reader">
                       <div style={{ fontSize: 12, color: '#8b7355', marginBottom: 6 }}>
@@ -1775,14 +1908,14 @@ export function AppWorkbench() {
                             onClick={() =>
                               void runWithPlatformAccount(
                                 'wechat',
-                                '选择要提交发布的公众号',
-                                '请确认本次提交正式发布的公众号账号：',
+                                '选择要前往草稿箱发布的公众号',
+                                '请选择已推送草稿的公众号，将打开浏览器进入草稿箱引导你完成发表：',
                                 (acc) => handlePublishWeChat(acc),
                                 (acc) => acc.mode === 'direct_api',
                               )
                             }
                           >
-                            <CheckCircle2 size={13} /> 提交发布
+                            <CheckCircle2 size={13} /> 打开草稿箱发布
                           </button>
                         )}
                       </>
@@ -2089,31 +2222,68 @@ export function AppWorkbench() {
                     onChange={(e) => setEditingChar({ ...editingChar, role: e.target.value })}
                   />
                 </div>
+                <input
+                  className="ws-input"
+                  placeholder="性格与说话风格简介（例如：好奇、温柔、擅长把复杂概念讲成轻松故事）"
+                  value={editingChar.personality || ''}
+                  onChange={(e) => setEditingChar({ ...editingChar, personality: e.target.value })}
+                />
                 <textarea
                   className="ws-textarea"
                   placeholder="固定外貌特征锚点（发色、瞳色、服装、标志配饰）"
                   value={editingChar.appearanceAnchor || ''}
                   onChange={(e) => setEditingChar({ ...editingChar, appearanceAnchor: e.target.value })}
                 />
-                <div className="ws-row">
-                  <button
-                    className="ws-btn ws-btn-primary ws-btn-sm"
-                    onClick={async () => {
-                      if (!editingChar.name?.trim()) return showToast('请填写角色名', true);
-                      const res = await callTool<{ bootstrap: BootstrapPayload }>(
-                        'app_save_character',
-                        editingChar as Record<string, unknown>,
-                      );
-                      setBoot(res.bootstrap);
-                      setEditingChar(null);
-                      showToast('角色卡已保存');
-                    }}
-                  >
-                    保存角色
-                  </button>
-                  <button className="ws-btn ws-btn-sm" onClick={() => setEditingChar(null)}>
-                    取消
-                  </button>
+                {(editingChar.referenceImageDataUrl || editingChar.referencePreview) && (
+                  <img
+                    className="ws-char-preview-img"
+                    style={{ width: 84, height: 84 }}
+                    src={editingChar.referenceImageDataUrl || editingChar.referencePreview || ''}
+                    alt="角色参考图预览"
+                  />
+                )}
+                <div className="ws-between">
+                  <label className="ws-btn ws-btn-sm" style={{ cursor: 'pointer' }}>
+                    <Upload size={12} /> 上传角色参考图
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setEditingChar((prev) =>
+                              prev ? { ...prev, referenceImageDataUrl: reader.result as string } : prev,
+                            );
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  <div className="ws-row">
+                    <button
+                      className="ws-btn ws-btn-primary ws-btn-sm"
+                      onClick={async () => {
+                        if (!editingChar.name?.trim()) return showToast('请填写角色名', true);
+                        const res = await callTool<{ bootstrap: BootstrapPayload }>(
+                          'app_save_character',
+                          editingChar as Record<string, unknown>,
+                        );
+                        setBoot(res.bootstrap);
+                        setEditingChar(null);
+                        showToast('角色卡已保存');
+                      }}
+                    >
+                      保存角色
+                    </button>
+                    <button className="ws-btn ws-btn-sm" onClick={() => setEditingChar(null)}>
+                      取消
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -2121,14 +2291,34 @@ export function AppWorkbench() {
             <div className="ws-grid-2">
               {boot.characterCards.map((c) => (
                 <div key={c.id} className="ws-card">
-                  <div className="ws-between">
-                    <strong>{c.name}</strong>
-                    <span className="ws-pill">{c.role}</span>
-                  </div>
-                  <div className="ws-muted" style={{ fontSize: 11.5 }}>
-                    {c.appearanceAnchor}
+                  <div className="ws-row" style={{ alignItems: 'flex-start', gap: 10 }}>
+                    {c.referencePreview && (
+                      <img className="ws-char-preview-img" src={c.referencePreview} alt={c.name} />
+                    )}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="ws-between">
+                        <strong>{c.name}</strong>
+                        <span className="ws-pill">{c.role}</span>
+                      </div>
+                      {c.personality && (
+                        <div style={{ fontSize: 11.5, marginTop: 4, color: 'var(--ws-text)' }}>
+                          性格：{c.personality}
+                        </div>
+                      )}
+                      <div className="ws-muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+                        {c.appearanceAnchor}
+                      </div>
+                    </div>
                   </div>
                   <div className="ws-row">
+                    <button
+                      className="ws-btn ws-btn-ai ws-btn-sm"
+                      style={{ padding: '4px 9px', fontSize: 11.5 }}
+                      disabled={Boolean(busy)}
+                      onClick={() => void handleGenerateCharacterPortrait(c)}
+                    >
+                      <Sparkles size={11} /> AI 生成立绘
+                    </button>
                     <button className="ws-btn ws-btn-sm" onClick={() => setEditingChar(c)}>
                       编辑
                     </button>

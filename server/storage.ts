@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __storageFilename = fileURLToPath(import.meta.url);
+const __storageDirname = path.dirname(__storageFilename);
 import type {
   Article,
   ArticleImageSlot,
@@ -110,6 +114,192 @@ function makeSvgRefCard(title: string, subtitle: string, bg1: string, bg2: strin
   return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf-8').toString('base64')}`;
 }
 
+function makeSvgCharacterAvatar(
+  name: string,
+  role: string,
+  bg1: string,
+  bg2: string,
+  accent: string,
+  hair: string,
+  outfit: string,
+): string {
+  const shortName = (name || '角色').slice(0, 6);
+  const shortRole = (role || '主角').slice(0, 10);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+    <defs>
+      <linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bg1}"/>
+        <stop offset="100%" stop-color="${bg2}"/>
+      </linearGradient>
+    </defs>
+    <rect width="240" height="240" rx="20" fill="url(#cg)"/>
+    <circle cx="196" cy="44" r="30" fill="${accent}" fill-opacity="0.18"/>
+    <circle cx="42" cy="186" r="38" fill="${accent}" fill-opacity="0.14"/>
+    <!-- Stylized anime bust silhouette -->
+    <path d="M58 214 C62 162, 86 144, 120 144 C154 144, 178 162, 182 214 Z" fill="${outfit}"/>
+    <path d="M104 146 L120 166 L136 146 Z" fill="#ffffff" fill-opacity="0.85"/>
+    <circle cx="120" cy="96" r="42" fill="${hair}"/>
+    <circle cx="120" cy="102" r="33" fill="#FFE8D6"/>
+    <path d="M84 94 C88 60, 152 60, 156 94 C144 80, 130 76, 120 78 C108 76, 94 82, 84 94 Z" fill="${hair}"/>
+    <circle cx="107" cy="104" r="4.2" fill="#1E293B"/>
+    <circle cx="133" cy="104" r="4.2" fill="#1E293B"/>
+    <circle cx="108.5" cy="102.5" r="1.4" fill="#FFFFFF"/>
+    <circle cx="134.5" cy="102.5" r="1.4" fill="#FFFFFF"/>
+    <path d="M114 117 Q120 123 126 117" stroke="#E07A5F" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <rect x="14" y="14" width="70" height="22" rx="11" fill="${accent}" fill-opacity="0.92"/>
+    <text x="49" y="29" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#ffffff">角色设定</text>
+    <rect x="14" y="182" width="212" height="44" rx="12" fill="#0F172A" fill-opacity="0.72"/>
+    <text x="26" y="201" font-family="sans-serif" font-size="14" font-weight="800" fill="#FFFFFF">${shortName}</text>
+    <text x="26" y="218" font-family="sans-serif" font-size="11" fill="#CBD5E1">${shortRole}</text>
+  </svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf-8').toString('base64')}`;
+}
+
+export function createDefaultCharacters(ts: string): CharacterCard[] {
+  return [
+    {
+      id: 'char_yuzu',
+      name: '柚子 (Yuzu)',
+      role: 'AI 创作向导少女',
+      appearanceAnchor:
+        'A cheerful young anime girl with short warm chestnut bob hair, a small yellow hairclip on the left side, bright amber eyes, wearing a cream oversized knit cardigan over a mint collared shirt',
+      personality: '好奇、温柔、擅长把复杂概念讲成轻松故事',
+      referenceImageFile: 'char_yuzu.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_silver',
+      name: '小银 (Silver)',
+      role: '极客研究员',
+      appearanceAnchor:
+        'A sleek anime tech character with silver-white messy hair, round minimalist glasses, wearing a navy techwear hoodie with glowing emerald trim and holding a glowing tablet',
+      personality: '理性、犀利、热衷硬核效率与未来科技',
+      referenceImageFile: 'char_silver.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_orangecat',
+      name: '橘猫·橘座',
+      role: '干饭装无辜大师',
+      appearanceAnchor:
+        'A chubby adorable Japanese anime-style orange-and-white tabby kitten with big round glossy amber eyes, tiny pink nose, soft orange tiger stripes on forehead, wearing a mint-green collar with a small golden bell',
+      personality: '贪吃、圆润、拆完家一脸无辜歪头杀',
+      referenceImageFile: 'char_orangecat.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_cowcat',
+      name: '奶牛猫·奥利奥',
+      role: '傲娇拆家喵主子',
+      appearanceAnchor:
+        'A chubby expressive Japanese anime-style black-and-white cow cat (tuxedo cat with cute irregular black patches on white fur, black ears, pink nose, big bright emerald-amber eyes, wearing a red collar with a tiny golden bell)',
+      personality: '神经质、傲娇、半夜跑酷冠军、偶尔突然撒娇',
+      referenceImageFile: 'char_cowcat.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_shiba',
+      name: '柴犬·阿柴',
+      role: '治愈系微笑暖男',
+      appearanceAnchor:
+        'A fluffy cheerful Japanese anime-style orange-tan Shiba Inu dog with round white cheeks, cute dot eyebrows, perky triangular ears, big happy smile, wearing a green plaid bandana scarf around the neck',
+      personality: '忠诚、乐观、表情包大户、出门拒绝回家',
+      referenceImageFile: 'char_shiba.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_husky',
+      name: '哈士奇·二哈',
+      role: '戏精喜剧拆家王',
+      appearanceAnchor:
+        'A fluffy dramatic Japanese anime-style black-and-white Siberian Husky dog with striking bright ice-blue eyes, white facial mask, expressive comedic eyebrows, tongue sticking out in a derpy grin, wearing a cobalt-blue knit scarf',
+      personality: '话痨、中二、吵架从没输过、脑回路清奇',
+      referenceImageFile: 'char_husky.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_mochi',
+      name: '团子 (Mochi)',
+      role: '话痨橘白布偶猫',
+      appearanceAnchor:
+        'A chubby fluffy orange-and-white short-haired anime cat with big expressive golden eyes, wearing a tiny mint-green bowtie with a small golden bell around its neck',
+      personality: '傲娇、嘴硬心软、喜欢趴在键盘旁边吐槽人类的治愈小猫',
+      referenceImageFile: 'char_mochi.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_qinghe',
+      name: '青禾 (Qinghe)',
+      role: '新中式书院画师',
+      appearanceAnchor:
+        'An elegant young Chinese anime woman with long silky black hair tied in a low ponytail secured by a white jade bamboo-leaf hairpin, gentle dark eyes, wearing a modern moon-white cross-collar linen shirt with a celadon-green woven shawl',
+      personality: '温润雅致、热爱读书饮茶与节气观察，文字自带松弛感',
+      referenceImageFile: 'char_qinghe.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_kuro',
+      name: '阿墨 (Kuro)',
+      role: '深夜咖啡馆主理人',
+      appearanceAnchor:
+        'A calm friendly young anime man with slightly wavy dark espresso hair, thin tortoiseshell glasses, gentle warm smile, wearing a rolled-sleeve ivory Oxford shirt under a dark brown canvas barista apron',
+      personality: '沉稳温和、善于倾听和拆解职场与生活困惑的咖啡师',
+      referenceImageFile: 'char_kuro.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_nova',
+      name: '诺瓦 (Nova)',
+      role: '赛博领航员少女',
+      appearanceAnchor:
+        'A sharp futuristic anime girl with shoulder-length midnight-blue gradient hair, glowing cyan holographic visor goggles resting on her forehead, wearing a crisp white cropped techwear jacket with luminous teal zippers',
+      personality: '果敢敏锐、痴迷前沿 AI 与科幻世界观的领航员',
+      referenceImageFile: 'char_nova.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_tangerine',
+      name: '小桔 (Tangerine)',
+      role: '活力小红书手账博主',
+      appearanceAnchor:
+        'An energetic young anime girl with caramel-brown twin space buns, clear round frames glasses, wearing a sunny pastel-yellow sweatshirt with a cream canvas tote bag and a vintage instant camera strap',
+      personality: '元气满满、细节控、擅长发现好物与城市宝藏角落',
+      referenceImageFile: 'char_tangerine.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_linyuan',
+      name: '林渊 (Linyuan)',
+      role: '都市奇幻侦探',
+      appearanceAnchor:
+        'A sharp-eyed anime detective man with tousled black hair, cool slate-blue eyes, wearing a tailored charcoal-gray long trench coat over a dark turtleneck with a deep burgundy scarf',
+      personality: '冷峻克制、观察入微，擅长在平凡都市表象下抽丝剥茧',
+      referenceImageFile: 'char_linyuan.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_suyan',
+      name: '苏砚 (Suyan)',
+      role: '江湖游侠剑客',
+      appearanceAnchor:
+        'A graceful Chinese wuxia anime swordsman with long black hair tied high with a flowing slate ribbon, resolute dark eyes, wearing a fitted ink-blue cloud-patterned martial robe with a lightweight dark cloak and a bamboo-hilted sword at the waist',
+      personality: '洒脱仗义、外冷内热，自带江湖豪情与少年侠气',
+      referenceImageFile: 'char_suyan.jpg',
+      createdAt: ts,
+    },
+    {
+      id: 'char_pixel',
+      name: '像素 (Pixel)',
+      role: '桌面全息小机器人',
+      appearanceAnchor:
+        'A palm-sized adorable rounded cream-white desktop companion robot with a glossy dark visor screen displaying glowing mint pixel-art smiling eyes and a tiny luminous antenna on top of its head',
+      personality: '呆萌靠谱、反应超快、擅长用直观比喻科普复杂工具',
+      referenceImageFile: 'char_pixel.jpg',
+      createdAt: ts,
+    },
+  ];
+}
+
 export function createDefaultTemplates(ts: string): CreationTemplate[] {
   return [
     {
@@ -136,18 +326,19 @@ export function createDefaultTemplates(ts: string): CreationTemplate[] {
       name: '四格轻漫连载',
       contentType: 'comic',
       badge: '连载漫画',
-      description: '起承转合 4 格分镜脚本 + 角色外观严格锁定的全彩日漫格',
+      description: '标准日漫四格分镜脚本（禁止长图文散文）+ 角色外观锁定的全彩漫格 + 专属漫画气泡排版',
       writingPrompt:
-        '按「起、承、转、合」四幕结构创作一篇幽默有梗的轻漫画：每一格写清楚【旁白/台词】与【镜头动作】，并在每格下方放置对应的 [[IMAGE_1]] 至 [[IMAGE_4]] 槽位。',
+        '按标准四格/多格日漫分镜脚本创作，严格禁止写成散文或长图文段落！结构要求：\n1. 每格用二级标题「## 第1格｜起：小标题」「## 第2格｜承：小标题」「## 第3格｜转：小标题」「## 第4格｜合：小标题」开头；\n2. 标题后紧跟一行图片槽位 [[IMAGE_N: 景别+角色表情动作+背景氛围]]（N=1..4）；\n3. 图片下方只写精炼漫画脚本文案：\n   - 旁白用引用行：> **旁白**：不超过25字的场景交代或吐槽\n   - 对话用列表行：- **角色名**：「简短口语台词，有停顿与反差梗」\n   - 可选拟声词：- **拟声词**：啪！/ 叮——\n4. 全篇结尾可加一行 > **下集预告**：一句话悬念彩蛋。',
       visualPrompt:
-        'Full color Japanese slice-of-life 4-koma manga panel, expressive character acting, clean ink outlines, cheerful bright studio colors, clean framing, no speech bubble text, no watermark',
-      negativePrompt: 'text, letters, kanji, speech bubble text, watermark, blurry, bad hands',
+        'Full-color Japanese 4-koma slice-of-life manga panel, crisp clean black ink outlines, vivid studio cel-shading, expressive anime facial acting and comedic timing, dynamic manga emotion cues (sparkles, sweatdrop, subtle speedlines), clean full-bleed comic panel framing, strictly NO text, NO speech bubbles, NO letters, NO watermark',
+      negativePrompt:
+        'text, letters, kanji, chinese characters, speech bubble, comic caption, dialogue box, watermark, blurry, bad hands, extra fingers, split panel, collage',
       aspectRatio: '4:3',
       coverAspectRatio: '21:9',
       defaultThemeId: 'anime-coral',
       defaultPlatform: 'wechat',
       recommendedImageCount: 4,
-      referenceImageData: makeSvgRefCard('四格轻漫连载', '起承转合 · 4:3 分镜格', '#FCE7F3', '#E0E7FF', '#EC4899'),
+      referenceImageData: makeSvgRefCard('四格轻漫连载', '起承转合 · 漫画分镜气泡', '#FCE7F3', '#E0E7FF', '#EC4899'),
       createdAt: ts,
     },
     {
@@ -316,26 +507,7 @@ function createInitialDatabase(): StudioDatabase {
         createdAt: ts,
       },
     ],
-    characterCards: [
-      {
-        id: 'char_yuzu',
-        name: '柚子 (Yuzu)',
-        role: 'AI 创作向导少女',
-        appearanceAnchor:
-          'A cheerful young anime girl with short warm chestnut bob hair, a small yellow hairclip on the left side, bright amber eyes, wearing a cream oversized knit cardigan over a mint collared shirt',
-        personality: '好奇、温柔、擅长把复杂概念讲成轻松故事',
-        createdAt: ts,
-      },
-      {
-        id: 'char_silver',
-        name: '小银 (Silver)',
-        role: '极客研究员',
-        appearanceAnchor:
-          'A sleek anime tech character with silver-white messy hair, round minimalist glasses, wearing a navy techwear hoodie with glowing emerald trim and holding a glowing tablet',
-        personality: '理性、犀利、热衷硬核效率与未来科技',
-        createdAt: ts,
-      },
-    ],
+    characterCards: createDefaultCharacters(ts),
     articles: [
       {
         id: 'art_welcome_demo',
@@ -446,14 +618,56 @@ export class StudioStorage {
       if (!parsed.templates || parsed.templates.length === 0) {
         parsed.templates = createDefaultTemplates(ts);
         dirty = true;
+      } else {
+        // Auto-upgrade legacy unmodified comic template prompt to structured panel script format
+        const defaultComic = createDefaultTemplates(ts).find((t) => t.id === 'tpl_comic_4koma');
+        const existingComic = parsed.templates.find((t) => t.id === 'tpl_comic_4koma');
+        if (
+          defaultComic &&
+          existingComic &&
+          existingComic.writingPrompt.includes('每一格写清楚【旁白/台词】与【镜头动作】')
+        ) {
+          existingComic.description = defaultComic.description;
+          existingComic.writingPrompt = defaultComic.writingPrompt;
+          existingComic.visualPrompt = defaultComic.visualPrompt;
+          existingComic.negativePrompt = defaultComic.negativePrompt;
+          dirty = true;
+        }
       }
       if (!parsed.stylePresets) {
         parsed.stylePresets = [];
         dirty = true;
       }
-      if (!parsed.characterCards) {
-        parsed.characterCards = [];
+      if (!parsed.characterCards || parsed.characterCards.length === 0) {
+        parsed.characterCards = createDefaultCharacters(ts);
         dirty = true;
+      } else {
+        const defaults = createDefaultCharacters(ts);
+        // Upgrade built-in characters to bundled real AI portraits if user hasn't uploaded a custom one
+        for (const defChar of defaults) {
+          const existing = parsed.characterCards.find((c) => c.id === defChar.id);
+          if (!existing) {
+            parsed.characterCards.push(defChar);
+            dirty = true;
+          } else if (defChar.referenceImageFile && !existing.referenceImageFile) {
+            existing.referenceImageFile = defChar.referenceImageFile;
+            dirty = true;
+          }
+        }
+        for (const c of parsed.characterCards) {
+          if (!c.referenceImageData && !c.referenceImageFile) {
+            c.referenceImageData = makeSvgCharacterAvatar(
+              c.name,
+              c.role,
+              '#F3E8FF',
+              '#FCE7F3',
+              '#7C3AED',
+              '#334155',
+              '#4F46E5',
+            );
+            dirty = true;
+          }
+        }
       }
       if (!parsed.articles) {
         parsed.articles = [];
@@ -490,7 +704,20 @@ export class StudioStorage {
 
   public getMediaPath(filename: string): string {
     const safe = path.basename(filename);
-    return path.join(this.mediaDir, safe);
+    const mediaCandidate = path.join(this.mediaDir, safe);
+    if (fs.existsSync(mediaCandidate)) {
+      return mediaCandidate;
+    }
+    const bundledCandidates = [
+      path.resolve(__storageDirname, '../../assets/characters', safe),
+      path.resolve(__storageDirname, '../../plugin/assets/characters', safe),
+    ];
+    for (const candidate of bundledCandidates) {
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    return mediaCandidate;
   }
 
   public saveImageFromFile(sourcePath: string, hintPrefix: string): string {
@@ -716,6 +943,17 @@ export class StudioStorage {
       role: input.role || '主角',
       appearanceAnchor: input.appearanceAnchor || '',
       personality: input.personality || '',
+      referenceImageData:
+        input.referenceImageData ||
+        makeSvgCharacterAvatar(
+          input.name,
+          input.role || '主角',
+          '#F3E8FF',
+          '#FCE7F3',
+          '#7C3AED',
+          '#334155',
+          '#4F46E5',
+        ),
       referenceImageFile: input.referenceImageFile,
       createdAt: ts,
     };

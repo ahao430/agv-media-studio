@@ -17,7 +17,7 @@ import {
   publishWeChatDraft,
   testWeChatConnection,
 } from './wechat.js';
-import type { Article, ArticleImageSlot, CreationTemplate, UiThemeMode, WeChatAccount } from './types.js';
+import type { Article, ArticleImageSlot, CharacterCard, CreationTemplate, UiThemeMode, WeChatAccount } from './types.js';
 
 const APP_URI = 'ui://wechat-studio/app.html';
 const __filename = fileURLToPath(import.meta.url);
@@ -97,6 +97,17 @@ function enrichTemplateForClient(tpl: CreationTemplate) {
   };
 }
 
+function enrichCharacterForClient(char: CharacterCard) {
+  const refPreview =
+    (char.referenceImageFile && storage.readImageAsDataUrl(char.referenceImageFile)) ||
+    char.referenceImageData ||
+    null;
+  return {
+    ...char,
+    referencePreview: refPreview,
+  };
+}
+
 function buildBootstrapPayload(preferredArticleId?: string) {
   const db = storage.readDb();
   const activeArticle =
@@ -115,7 +126,7 @@ function buildBootstrapPayload(preferredArticleId?: string) {
     accounts: db.accounts.map(sanitizeAccountForClient),
     templates: db.templates.map(enrichTemplateForClient),
     stylePresets: db.stylePresets,
-    characterCards: db.characterCards,
+    characterCards: db.characterCards.map(enrichCharacterForClient),
     articles: db.articles.map((a) => ({
       id: a.id,
       title: a.title,
@@ -304,6 +315,20 @@ const MODEL_TOOLS = [
         sourcePath: { type: 'string', description: 'Absolute path to the generated image file' },
         caption: { type: 'string' },
         prompt: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'attach_character_image',
+    title: 'Attach Portrait Image to Character Card',
+    description:
+      'Copy a locally generated character portrait image into Media Studio storage and bind it to a character card.',
+    inputSchema: {
+      type: 'object',
+      required: ['characterId', 'sourcePath'],
+      properties: {
+        characterId: { type: 'string' },
+        sourcePath: { type: 'string', description: 'Absolute path to the generated character portrait image' },
       },
     },
   },
@@ -535,6 +560,7 @@ const APP_ONLY_TOOLS = [
         role: { type: 'string' },
         appearanceAnchor: { type: 'string' },
         personality: { type: 'string' },
+        referenceImageDataUrl: { type: 'string' },
       },
     },
     _meta: APP_ONLY_META,
@@ -712,7 +738,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               }
             : null,
           stylePreset: style ?? null,
-          characterCard: character ?? null,
+          characterCard: character
+            ? {
+                ...character,
+                referenceImageData: undefined,
+                referenceImagePath: character.referenceImageFile
+                  ? storage.getMediaPath(character.referenceImageFile)
+                  : undefined,
+              }
+            : null,
           account: account
             ? {
                 id: account.id,
@@ -844,6 +878,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             storedFile,
             status: updated.status,
           },
+        );
+      }
+
+      case 'attach_character_image': {
+        const characterId = String(args.characterId || '');
+        const sourcePath = String(args.sourcePath || '');
+        const db = storage.readDb();
+        const existing = db.characterCards.find((c) => c.id === characterId);
+        if (!existing) return errResult(`角色卡不存在：${characterId}`);
+        const storedFile = storage.saveImageFromFile(sourcePath, `char_${characterId}`);
+        const saved = storage.upsertCharacterCard({
+          id: existing.id,
+          name: existing.name,
+          referenceImageFile: storedFile,
+        });
+        return okResult(
+          `Attached portrait image to character "${saved.name}" (id=${saved.id}, file=${storedFile}).`,
+          { character: enrichCharacterForClient(saved) },
         );
       }
 
@@ -1085,9 +1137,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'app_save_character': {
-        const saved = storage.upsertCharacterCard(args as { name: string });
+        let referenceImageFile: string | undefined;
+        if (typeof args.referenceImageDataUrl === 'string' && args.referenceImageDataUrl.startsWith('data:image/')) {
+          referenceImageFile = storage.saveImageFromDataUrl(args.referenceImageDataUrl, 'char_ref');
+        }
+        const saved = storage.upsertCharacterCard({
+          ...(args as Partial<CharacterCard> & { name: string }),
+          ...(referenceImageFile ? { referenceImageFile } : {}),
+        });
         return okResult('character saved', {
-          character: saved,
+          character: enrichCharacterForClient(saved),
           bootstrap: buildBootstrapPayload(),
         });
       }
