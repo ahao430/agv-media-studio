@@ -20,8 +20,45 @@ import {
 import type { Article, ArticleImageSlot, CharacterCard, CreationTemplate, UiThemeMode, WeChatAccount } from './types.js';
 
 const APP_URI = 'ui://wechat-studio/app.html';
+const REPO_URL = 'https://github.com/ahao430/agv-media-studio';
+const REMOTE_PLUGIN_JSON_URL =
+  'https://raw.githubusercontent.com/ahao430/agv-media-studio/main/plugin/plugin.json';
+const UPDATE_COMMAND = 'git pull && npm install && npm run build && npm run install:plugin';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function resolvePluginVersion(): string {
+  const candidates = [
+    path.resolve(__dirname, '../../plugin.json'),
+    path.resolve(__dirname, '../plugin.json'),
+    path.resolve(__dirname, '../../plugin/plugin.json'),
+    path.resolve(__dirname, '../../package.json'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf-8')) as { version?: string };
+      if (typeof parsed.version === 'string' && /^\d+\.\d+\.\d+$/.test(parsed.version.trim())) {
+        return parsed.version.trim();
+      }
+    } catch {
+      // ignore malformed candidate
+    }
+  }
+  return '0.3.0';
+}
+
+const PLUGIN_VERSION = resolvePluginVersion();
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
 
 function parseDataDir(): string {
   const arg = process.argv.find((a) => a.startsWith('--data-dir='));
@@ -116,6 +153,7 @@ function buildBootstrapPayload(preferredArticleId?: string) {
     null;
 
   return {
+    version: PLUGIN_VERSION,
     dataDir: storage.dataDir,
     serverCanCreateConversation: Boolean(
       process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN,
@@ -155,7 +193,7 @@ function buildBootstrapPayload(preferredArticleId?: string) {
 const server = new Server(
   {
     name: 'wechat-studio',
-    version: '0.1.0',
+    version: PLUGIN_VERSION,
   },
   {
     capabilities: {
@@ -646,6 +684,12 @@ const APP_ONLY_TOOLS = [
       required: ['characterId'],
       properties: { characterId: { type: 'string' } },
     },
+    _meta: APP_ONLY_META,
+  },
+  {
+    name: 'app_check_update',
+    description: 'Check latest plugin version from GitHub repository',
+    inputSchema: { type: 'object', properties: {} },
     _meta: APP_ONLY_META,
   },
 ];
@@ -1244,6 +1288,51 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case 'app_delete_character': {
         storage.deleteCharacterCard(String(args.characterId || ''));
         return okResult('character deleted', buildBootstrapPayload() as unknown as Record<string, unknown>);
+      }
+
+      case 'app_check_update': {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(`${REMOTE_PLUGIN_JSON_URL}?t=${Date.now()}`, {
+            signal: controller.signal,
+            headers: { Accept: 'application/json' },
+          });
+          clearTimeout(timer);
+          if (!res.ok) {
+            return okResult('check failed', {
+              currentVersion: PLUGIN_VERSION,
+              latestVersion: null,
+              hasUpdate: false,
+              repoUrl: REPO_URL,
+              updateCommand: UPDATE_COMMAND,
+              message: `暂无法获取远端版本（HTTP ${res.status}），可前往 GitHub 仓库查看。`,
+            });
+          }
+          const remote = (await res.json()) as { version?: string };
+          const latestVersion =
+            typeof remote.version === 'string' ? remote.version.trim() : PLUGIN_VERSION;
+          const hasUpdate = compareSemver(latestVersion, PLUGIN_VERSION) > 0;
+          return okResult('checked', {
+            currentVersion: PLUGIN_VERSION,
+            latestVersion,
+            hasUpdate,
+            repoUrl: REPO_URL,
+            updateCommand: UPDATE_COMMAND,
+            message: hasUpdate
+              ? `发现新版本 v${latestVersion}（当前 v${PLUGIN_VERSION}），可在源码目录运行更新命令升级。`
+              : `当前已是最新版本 v${PLUGIN_VERSION}！`,
+          });
+        } catch (err) {
+          return okResult('check failed', {
+            currentVersion: PLUGIN_VERSION,
+            latestVersion: null,
+            hasUpdate: false,
+            repoUrl: REPO_URL,
+            updateCommand: UPDATE_COMMAND,
+            message: `检查更新超时或网络不可达（${err instanceof Error ? err.message : String(err)}），可稍后重试或手动 git pull。`,
+          });
+        }
       }
 
       default:

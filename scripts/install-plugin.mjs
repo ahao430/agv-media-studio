@@ -28,8 +28,10 @@ if (!fs.existsSync(serverBundle) || !fs.existsSync(uiBundle)) {
   process.exit(1);
 }
 
+const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8'));
+
 fs.mkdirSync(targetDir, { recursive: true });
 copyDir(path.join(rootDir, 'plugin'), targetDir);
 copyDir(path.join(rootDir, 'dist'), path.join(targetDir, 'dist'));
 
-console.log(`Installed WeChat Studio plugin to: ${targetDir}`);
+console.log(`Installed Media Studio plugin v${pkg.version} to: ${targetDir}`);

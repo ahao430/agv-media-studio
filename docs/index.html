@@ -447,6 +447,7 @@
         <a class="logo" href="#">
           <span class="logo-badge">M</span>
           <span>Media Studio</span>
+          <span class="card-badge badge-green" style="margin: 0">v0.3.0</span>
         </a>
         <nav class="nav-links">
           <a href="#features">核心特性</a>
@@ -478,10 +479,10 @@
             </a>
           </div>
           <div class="hero-metrics">
-            <span><strong>6</strong> 种内容形态（含小说）</span>
-            <span><strong>6+</strong> 套带参考图预设模板</span>
+            <span><strong>6</strong> 种内容形态（含四格漫画与小说）</span>
+            <span><strong>14</strong> 位真实 AI 角色/萌宠立绘</span>
             <span><strong>Light/Dark</strong> 主题切换</span>
-            <span><strong>微信 + 小红书</strong> 多渠道发布</span>
+            <span><strong>微信 + 小红书</strong> 草稿与引导发布</span>
           </div>
         </div>
 
@@ -504,7 +505,7 @@
               </div>
               <h3 class="phone-title">用 Antigravity 打造全自动微信公众号动漫工作台</h3>
               <div class="phone-meta">
-                <span>WeChat Studio</span> 柚子 · 刚刚
+                <span>Media Studio</span> 柚子 · 刚刚
               </div>
               <div id="previewContent"></div>
             </div>
@@ -531,16 +532,16 @@
           </div>
           <div class="card">
             <span class="card-badge badge-ai">合规直调 Antigravity</span>
-            <h3>独立后台会话一键写作与生图</h3>
+            <h3>默认直连当前左侧会话</h3>
             <p>
-              点击「一键 AI 生成」通过官方 <code>app.sendMessage</code> 派发独立后台会话，主模型写带 <code>[[IMAGE_N]]</code> 槽位的正文，内置 <code>image-generator</code> 并行画动漫图并自动回填。
+              点击「一键 AI 生成」通过官方 <code>app.sendMessage</code> 默认直连左侧当前会话（也可勾选切到独立后台会话），主模型写带 <code>[[IMAGE_N]]</code> 槽位的脚本/正文，内置 <code>image-generator</code> 并行出图回填。
             </p>
           </div>
           <div class="card">
-            <span class="card-badge badge-ai">角色与画风锚定</span>
-            <h3>风格模板 + 角色设定卡 + 单图重绘</h3>
+            <span class="card-badge badge-ai">漫画分镜 &amp; 14 位 AI 角色卡</span>
+            <h3>漫画专属排版 + 宠物角色立绘</h3>
             <p>
-              内置 4 套动漫风格与 2 张主角设定卡，锁定发型、瞳色与服装锚点。某张插画不满意？点一下「AI 重绘此图」只重画单张，不浪费额度。
+              四格漫画支持「条漫竖读 / 四格网格」切换与独立气泡排版；内置柚子、小银与奶牛猫、柴犬、哈士奇等 14 位真实 AI 立绘角色卡，支持单格 AI 重绘与自定义立绘。
             </p>
           </div>
         </div>
@@ -562,9 +563,9 @@
           </div>
           <div class="card">
             <span class="card-badge badge-ai">全自动 · 支持实名个人号</span>
-            <h3>2. API 直连推送草稿箱</h3>
+            <h3>2. 推送草稿箱 + 浏览器引导发表</h3>
             <p>
-              支持「一键扫码配置」与微信开发者平台最新路径；已认证号与已实名个人号均可自动传图换链至 <code>mmbiz.qpic.cn</code> 写入草稿箱，并支持自建固定 IP HTTPS 中转彻底告别动态 IP <code>40164</code>。
+              支持「一键扫码配置」与固定 IP HTTPS 中转；已认证号与实名个人号均可自动传图至 <code>mmbiz.qpic.cn</code> 写入草稿箱，随后点「打开草稿箱发布」直接进后台扫码发表。
             </p>
           </div>
           <div class="card">
@@ -592,14 +593,14 @@ npm run build
 npm run install:plugin</pre>
         </div>
         <p style="text-align: center; color: var(--muted); font-size: 13.5px; margin-top: 14px">
-          安装完成后，在 Antigravity 右侧辅助面板点击 <strong>+ → WeChat Studio</strong> 即可打开并体验 3 步新手引导。
+          安装完成后，在 Antigravity 右侧辅助面板点击 <strong>+ → Media Studio</strong> 即可打开；工作台内置 <strong>0 Token 检查新版本</strong>，后续运行 <code>git pull &amp;&amp; npm install &amp;&amp; npm run build &amp;&amp; npm run install:plugin</code> 即可升级。
         </p>
       </section>
     </main>
 
     <footer>
       <div class="container">
-        WeChat Studio (agv-media-studio) · Built for Google Antigravity MCP Apps ·
+        Media Studio v0.3.0 (agv-media-studio) · Built for Google Antigravity MCP Apps ·
         <a href="https://github.com/ahao430/agv-media-studio" target="_blank" rel="noreferrer" style="text-decoration: underline">
           GitHub
         </a>

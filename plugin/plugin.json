@@ -1,7 +1,7 @@
 {
   "name": "wechat-studio",
   "displayName": "Media Studio",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "专为已有 Google / Antigravity 订阅的用户打造的全媒体 AI 创作工作台：无需额外 API Key，充分利用闲置 Gemini 额度，发挥 Google 模型超强的前端排版美学与 Nano Banana 画图实力，一键创作微信公众号、小红书、漫画、小说与短视频脚本。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

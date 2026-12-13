@@ -173,6 +173,7 @@ export interface UserPreferences {
 }
 
 export interface BootstrapPayload {
+  version?: string;
   dataDir: string;
   serverCanCreateConversation?: boolean;
   onboarding?: OnboardingState;

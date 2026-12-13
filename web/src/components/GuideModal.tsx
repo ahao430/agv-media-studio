@@ -1,16 +1,47 @@
 import React, { useState } from 'react';
-import { BookOpen, HelpCircle, Palette, Rocket, Settings, X } from 'lucide-react';
+import { BookOpen, Copy, HelpCircle, Palette, RefreshCw, Rocket, Settings, X } from 'lucide-react';
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+  repoUrl: string;
+  updateCommand: string;
+  message: string;
+}
 
 interface GuideModalProps {
+  version: string;
   dataDir: string;
   onClose: () => void;
   onRestartOnboarding: () => void;
+  onCheckUpdate: () => Promise<UpdateCheckResult>;
+  onCopyText: (text: string, notice: string) => Promise<void>;
 }
 
 type GuideTab = 'quickstart' | 'accounts' | 'anime' | 'faq';
 
-export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModalProps) {
+export function GuideModal({
+  version,
+  dataDir,
+  onClose,
+  onRestartOnboarding,
+  onCheckUpdate,
+  onCopyText,
+}: GuideModalProps) {
   const [tab, setTab] = useState<GuideTab>('quickstart');
+  const [checking, setChecking] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+
+  const handleCheck = async () => {
+    setChecking(true);
+    try {
+      const res = await onCheckUpdate();
+      setUpdateInfo(res);
+    } finally {
+      setChecking(false);
+    }
+  };
 
   return (
     <div className="ws-modal-backdrop" role="dialog" aria-modal="true">
@@ -19,9 +50,12 @@ export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModal
           <div className="ws-row">
             <BookOpen size={17} color="var(--ws-brand)" />
             <div>
-              <div style={{ fontWeight: 700, fontSize: 14.5 }}>WeChat Studio 使用教程与避坑手册</div>
+              <div className="ws-row" style={{ gap: 7 }}>
+                <span style={{ fontWeight: 700, fontSize: 14.5 }}>Media Studio 使用教程与版本信息</span>
+                <span className="ws-pill ok">v{version}</span>
+              </div>
               <div className="ws-muted" style={{ fontSize: 11.5 }}>
-                从 0 到 1 掌握 AI 动漫图文创作、排版预览与微信公众号发布
+                从 0 到 1 掌握 AI 图文、四格漫画、小说与小红书创作、排版预览及发布
               </div>
             </div>
           </div>
@@ -35,13 +69,13 @@ export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModal
             <Rocket size={12} /> 3 分钟上手
           </button>
           <button className={`ws-step-pill ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>
-            <Settings size={12} /> 公众号配置指南
+            <Settings size={12} /> 公众号与小红书
           </button>
           <button className={`ws-step-pill ${tab === 'anime' ? 'active' : ''}`} onClick={() => setTab('anime')}>
-            <Palette size={12} /> 动漫一致性技巧
+            <Palette size={12} /> 漫画与角色卡
           </button>
           <button className={`ws-step-pill ${tab === 'faq' ? 'active' : ''}`} onClick={() => setTab('faq')}>
-            <HelpCircle size={12} /> 常见问题 FAQ
+            <HelpCircle size={12} /> 版本与 FAQ
           </button>
         </div>
 
@@ -50,63 +84,59 @@ export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModal
             <>
               <h4>第一步：确认打开位置</h4>
               <p>
-                建议从 Antigravity 右侧辅助面板的 <code>+ → WeChat Studio</code> 打开（可点击面板右上角最大化为全屏工作台）。顶部显示绿色 <strong>「AI 直连就绪」</strong> 即表示可以一键唤起 Antigravity 写文章和画动漫图。
+                建议从 Antigravity 右侧辅助面板的 <code>+ → Media Studio</code> 打开（可点击面板右上角最大化为全屏工作台）。顶部显示绿色 <strong>「AI 直连」</strong> 即表示可直接调用左侧当前会话写作与画图。
               </p>
 
-              <h4>第二步：一键生成文章 + 动漫插画</h4>
+              <h4>第二步：一键生成作品 + 动漫插画 / 四格漫</h4>
               <ol>
-                <li>在左侧「AI 一键创作」输入你的选题（如：用治愈动漫讲清楚某个技术或生活主题）。</li>
-                <li>选择喜欢的 <strong>动漫风格模板</strong>（如日系治愈漫、赛博霓虹、四格轻漫）与 <strong>主角设定卡</strong>。</li>
-                <li>勾选「使用独立后台会话生成」（推荐，不占用主对话上下文），点击紫色按钮 <strong>「一键 AI 生成文章 + 动漫插画」</strong>。</li>
-                <li>等待后台生成完成后，点击顶部「刷新」或等面板自动刷新，中间手机模拟器即呈现带内联样式和动漫配图的成稿。</li>
+                <li>选择创作类型（公众号图文、多格漫画、小说创作、小红书笔记、短视频脚本、纯文字长文）及自带参考图的预设模板。</li>
+                <li>输入选题或剧情梗概，在卡片选择器里挑选 <strong>主角设定卡</strong>（内置 14 位真实 AI 立绘角色与萌宠，也支持自己上传参考图）。</li>
+                <li>默认直接复用 <strong>左侧当前会话</strong> 生成（方便随时追问微调）；需要隔离开上下文时再勾选「改为独立后台新会话生成」。</li>
+                <li>点击 <strong>「一键 AI 生成」</strong>，生成完成后中间/右侧预览区自动呈现专属排版效果。</li>
               </ol>
 
-              <h4>第三步：微调、换肤与发布</h4>
+              <h4>第三步：预览、局部重绘与发布</h4>
               <ul>
-                <li><strong>换排版皮肤</strong>：在手机模拟器上方一键切换 5 套微信主题（动漫珊瑚粉、微信翡翠绿、极客科技蓝等）。</li>
-                <li><strong>单张重绘</strong>：觉得某张动漫图不够满意？在右侧槽位卡片点 <strong>「AI 重绘此图」</strong>，只重画这一张，不浪费额度。</li>
-                <li><strong>发布到公众号</strong>：点底部「复制微信富文本」（免配置直接粘贴）、「推送微信草稿箱」（API 直连，个人实名号与已认证号均支持）或「浏览器桥接填入」（免配白名单）。</li>
+                <li><strong>专属预览视图</strong>：公众号/小红书 3:4 手机框、小说书卷阅读器、漫画专属「条漫竖读 / 四格网格」切换。</li>
+                <li><strong>单格 / 单图重绘</strong>：觉得某张图不满意，切到「配图」标签点 <strong>「AI 重绘」</strong>，只重画那一张，省额度。</li>
+                <li><strong>安全发布</strong>：公众号支持「复制微信富文本」、「推送微信草稿箱」与「打开草稿箱发布」（浏览器引导扫码发表）；小红书支持「复制正文+标签」与「浏览器桥接存草稿」。</li>
               </ul>
             </>
           )}
 
           {tab === 'accounts' && (
             <>
-              <h4>方式 A：免配置（最推荐新手 / 个人号）</h4>
+              <h4>方式 A：免配置（最推荐新手 / 零门槛）</h4>
               <p>
-                无需任何配置。生成并预览满意后，点击手机下方的 <strong>「复制微信富文本」</strong>，打开微信公众号后台新建图文，在正文区按 <code>Cmd+V</code> / <code>Ctrl+V</code> 即可原样粘贴全部内联样式，同时本地会自动导出 <code>article.html</code>、<code>article.md</code> 和高清原图。
+                无需任何配置。生成并预览满意后，点击 <strong>「复制微信富文本」</strong>，去微信公众号后台粘贴即可保留全部内联样式；小红书可点 <strong>「复制小红书正文+标签」</strong> 并在本地导出目录获取配图。
               </p>
 
-              <h4>方式 B：API 直连（已认证号 / 已实名个人号写草稿箱）</h4>
+              <h4>方式 B：微信公众号 API 直连 + 草稿箱引导发布</h4>
               <ol>
-                <li>登录微信公众平台（<code>mp.weixin.qq.com</code>）→「账号设置」可查看 <strong>开发者ID (AppID)</strong>；再前往 <strong>微信开发者平台（<code>developers.weixin.qq.com/platform/</code>）→ 基础信息 → 开发密钥</strong> 启用并复制 <strong>开发者密码 (AppSecret)</strong>（2025 年 12 月起开发接口管理已迁移至此）。</li>
-                <li>切到本工作台 <strong>「账号与发布」→「+ 添加公众号」</strong>，选择 <code>API 直连</code>，填入 AppID 与 AppSecret 保存；家庭动态宽带用户还可选填自建的固定 IP HTTPS 中转地址与 <code>X-Proxy-Token</code>。</li>
-                <li>点击 <strong>「测试连通 / 查白名单 IP」</strong>：如果提示 <code>[40164] invalid ip xxx.xxx.xxx.xxx</code>，把提示里的 IP 复制到微信开发者平台「基础信息 → 开发密钥 → API IP 白名单」保存即可。</li>
-                <li>配置好后，点击「推送微信草稿箱」会自动把所有正文图传到微信素材库（替换外链为 <code>mmbiz.qpic.cn</code>）并上传封面图，安全停留在微信草稿箱等待你最终确认（个人未认证号可在公众号后台手动点发表，已认证号支持 API 一键发布）。</li>
+                <li>在工作台「发布渠道」点 <strong>「极简接入向导」</strong> 或 <strong>「一键微信扫码配置」</strong>，快速读取 AppID；再前往 <strong>微信开发者平台（<code>developers.weixin.qq.com/platform/</code>）→ 基础信息 → 开发密钥</strong> 获取 AppSecret（2025-12-01 起开发接口已迁移至此）。</li>
+                <li>填写保存后点 <strong>「测试连通 / 查白名单 IP」</strong>：若遇 <code>[40164]</code>，把提示里的出口 IP 填进白名单（家庭动态宽带可选填自建固定 IP HTTPS 中转代理）。</li>
+                <li>点击 <strong>「推送微信草稿箱」</strong> 会自动上传图文素材至 <code>mmbiz.qpic.cn</code> 并写入草稿箱；随后点击 <strong>「打开草稿箱发布」</strong>，浏览器会自动打开 <code>mp.weixin.qq.com</code> 进入草稿箱引导你核对并扫码发表。</li>
               </ol>
 
-              <h4>方式 C：浏览器桥接（免配密钥与白名单）</h4>
+              <h4>方式 C：浏览器桥接（免密钥 / 小红书 & 公众号通用）</h4>
               <p>
-                如果不想配置 AppSecret 或 IP 白名单（或账号暂未开通草稿箱 API 权限），点击底部 <strong>「浏览器桥接填入」</strong>，工作台会直接派发 Antigravity 内置浏览器打开公众号后台；你扫码登录一次后，Agent 会自动填入标题、作者、摘要、正文与封面并保存为草稿。
+                无需 API 密钥与白名单：点击 <strong>「浏览器桥接」</strong> 即可由内置浏览器打开公众号后台或小红书创作者中心（<code>creator.xiaohongshu.com</code>），扫码后自动填入标题、正文、标签与配图并存草稿。
               </p>
             </>
           )}
 
           {tab === 'anime' && (
             <>
-              <h4>如何保证同一篇文章里的动漫主角不“变脸”？</h4>
+              <h4>四格漫画 & 角色一致性的正确打开方式</h4>
               <ul>
                 <li>
-                  <strong>锁定主角外貌锚点</strong>：在「动漫资产 → 角色设定卡」里，把主角的发色、发型、瞳色、标志性服饰写清楚（推荐英文短语，生图模型遵循度最高）。
+                  <strong>14 位真实 AI 立绘角色卡</strong>：内置柚子、小银、青禾、阿墨、诺瓦、小桔、林渊、苏砚、像素，以及橘猫、团子、奶牛猫、柴犬、哈士奇等萌宠卡，选中后下方即时展示立绘与外貌锚点，也支持随时点 <strong>「AI 生成/重绘立绘」</strong> 或上传自定义参考图。
                 </li>
                 <li>
-                  <strong>统一画风前缀</strong>：在「风格模板」中固定画风词（如 <code>Makoto Shinkai inspired lighting, clean crisp lineart</code>）与负向词（如 <code>no text, no watermark</code>），避免图中出现乱码文字。
+                  <strong>漫画专属分镜排版</strong>：选中「多格漫画」类型后，工作台会用 <code>## 第1格｜起</code> ～ <code>## 第4格｜合</code> 生成无气泡原画 + 独立旁白/左右气泡/拟声词卡片，支持顶部切换 <strong>「条漫竖读」</strong> 与 <strong>「四格网格」</strong>，且预览区支持独立纵向滚动。
                 </li>
                 <li>
-                  <strong>精准插图槽位语法</strong>：Markdown 正文中单独一行写 <code>[[IMAGE_1: 画面简短图注]]</code>、<code>[[IMAGE_2: ...]]</code>，系统会自动把它编译成带圆角阴影和图注的微信图片块。
-                </li>
-                <li>
-                  <strong>局部单图重绘</strong>：不要因为一张图不好看就重跑整篇！直接在右侧找到对应槽位点击「AI 重绘此图」，或点「本地替换」直接传你自己挑好的图片。
+                  <strong>局部单图重绘</strong>：不要因为某一格不满意就重跑全篇，在「配图」标签页对单个槽位点「AI 重绘」或「本地替换」即可。
                 </li>
               </ul>
             </>
@@ -114,19 +144,49 @@ export function GuideModal({ dataDir, onClose, onRestartOnboarding }: GuideModal
 
           {tab === 'faq' && (
             <>
-              <h4>Q1：为什么左侧栏全屏打开时，提示不能一键唤起 AI？</h4>
+              <div className="ws-card" style={{ marginBottom: 14 }}>
+                <div className="ws-between">
+                  <div>
+                    <strong>插件版本与更新检测（当前 v{version}）</strong>
+                    <div className="ws-muted" style={{ fontSize: 11.5 }}>
+                      本地插件默认不后台自动联网，可随时点右侧按钮检查 GitHub 最新版本（0 Token）。
+                    </div>
+                  </div>
+                  <button className="ws-btn ws-btn-primary ws-btn-sm" disabled={checking} onClick={() => void handleCheck()}>
+                    <RefreshCw size={12} /> {checking ? '检查中...' : '检查新版本'}
+                  </button>
+                </div>
+                {updateInfo && (
+                  <div
+                    className={`ws-pill ${updateInfo.hasUpdate ? 'warn' : 'ok'}`}
+                    style={{ padding: '7px 10px', borderRadius: 8, whiteSpace: 'normal', display: 'flex', justifyContent: 'space-between', gap: 8 }}
+                  >
+                    <span>{updateInfo.message}</span>
+                    {updateInfo.hasUpdate && (
+                      <button
+                        className="ws-btn ws-btn-sm"
+                        onClick={() => void onCopyText(updateInfo.updateCommand, '已复制更新命令，在源码目录终端执行即可！')}
+                      >
+                        <Copy size={11} /> 复制更新命令
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <h4>Q1：为什么左侧全局视图打开时，不能直接用左侧当前对话生成？</h4>
               <p>
-                这是 Antigravity 平台的安全机制：左侧栏全局视图（<code>global</code>）没有绑定具体会话，因此没有 <code>sendMessage</code> 权限；而右侧辅助面板（<code>aux_pane</code>）绑定了会话，支持一键唤起模型并启动后台隔离会话。你可以把右侧面板点最大化按钮，同样是全屏体验。
+                左侧全局视图（<code>global</code>）未绑定具体对话，没有 <code>sendMessage</code> 上下文；而从任意对话右侧辅助面板 <strong>「+ → Media Studio」</strong> 打开即可直连当前左侧对话（点右上角最大化同样全屏）。
               </p>
 
-              <h4>Q2：我的 AppSecret 和文章数据存在哪里？会上传吗？</h4>
+              <h4>Q2：我的 AppSecret 和作品数据存在哪里？会上传吗？</h4>
               <p>
-                所有数据仅保存在你本机的插件数据目录：<code>{dataDir}</code>（包含 <code>studio-db.json</code>、<code>media/</code> 原图和 <code>exports/</code> 导出包）。调用微信 API 时默认直连官方域名 <code>api.weixin.qq.com</code>；若你因动态 IP 需要，也可按需配置<strong>个人自建</strong>的固定 IP HTTPS 中转代理，绝不经过第三方公共中转服务器。
+                所有数据仅保存在你本机数据目录：<code>{dataDir}</code>（含 <code>studio-db.json</code>、<code>media/</code> 与 <code>exports/</code>）。微信 API 默认直连官方 <code>api.weixin.qq.com</code>，或走你本人配置的固定 IP HTTPS 中转代理。
               </p>
 
-              <h4>Q3：推送微信草稿箱后会自动群发给粉丝吗？</h4>
+              <h4>Q3：为什么个人公众号不能跳过浏览器直接 API 群发？</h4>
               <p>
-                <strong>不会。</strong>「推送微信草稿箱」只会安全写入公众号后台草稿箱，绝不会误发；只有你人工检查确认后，再点击「提交发布」或去公众号后台群发才会正式发出。
+                微信官方规定仅已认证账号拥有 <code>freepublish/submit</code> 全自动群发 API 权限；个人实名号具备完整草稿箱与永久素材权限，因此点击 <strong>「打开草稿箱发布」</strong> 会自动打开浏览器进入草稿箱引导你扫码确认发表。
               </p>
             </>
           )}

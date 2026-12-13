@@ -42,7 +42,7 @@ import type {
   UiThemeMode,
 } from './types';
 import { OnboardingModal } from './components/OnboardingModal';
-import { GuideModal } from './components/GuideModal';
+import { GuideModal, type UpdateCheckResult } from './components/GuideModal';
 import { WeChatConnectWizard } from './components/WeChatConnectWizard';
 
 type TabKey = 'studio' | 'articles' | 'templates' | 'channels';
@@ -261,7 +261,7 @@ export function AppWorkbench() {
   );
 
   useEffect(() => {
-    const app = new App({ name: 'Media Studio', version: '0.2.0' }, {});
+    const app = new App({ name: 'Media Studio', version: '0.3.0' }, {});
     appRef.current = app;
 
     app.onhostcontextchanged = (ctx) => {
@@ -1125,6 +1125,15 @@ export function AppWorkbench() {
         <div className="ws-brand">
           <span className="ws-brand-dot">M</span>
           <span>Media Studio</span>
+          <button
+            type="button"
+            className="ws-pill"
+            style={{ cursor: 'pointer' }}
+            onClick={() => setShowGuide(true)}
+            title="查看使用教程与检查新版本"
+          >
+            v{boot.version || '0.3.0'}
+          </button>
           <span
             className={`ws-pill ${canMessage || boot.serverCanCreateConversation ? 'ok' : 'warn'}`}
             title={
@@ -2837,9 +2846,15 @@ export function AppWorkbench() {
 
       {showGuide && (
         <GuideModal
+          version={boot.version || '0.3.0'}
           dataDir={boot.dataDir}
           onClose={() => setShowGuide(false)}
           onRestartOnboarding={() => setShowOnboarding(true)}
+          onCheckUpdate={() => callTool<UpdateCheckResult>('app_check_update')}
+          onCopyText={async (text, notice) => {
+            const ok = await copyPlainText(text);
+            showToast(ok ? notice : text);
+          }}
         />
       )}
 
