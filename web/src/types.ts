@@ -170,6 +170,7 @@ export interface UserPreferences {
 
 export interface BootstrapPayload {
   dataDir: string;
+  serverCanCreateConversation?: boolean;
   onboarding?: OnboardingState;
   preferences?: UserPreferences;
   themes: WeChatTheme[];

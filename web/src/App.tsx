@@ -430,30 +430,51 @@ export function AppWorkbench() {
   };
 
   const dispatchToAntigravity = useCallback(
-    async (promptText: string, successNotice: string) => {
+    async (promptText: string, successNotice: string, taskTitle = 'Media Studio 任务') => {
       const app = appRef.current;
-      if (!app || !canMessage) {
-        showToast('当前为左侧全局视图，请从右侧面板「+ → Media Studio」打开以直接唤起 AI。', true);
-        return;
-      }
       try {
         setBusy('正在派发给 Antigravity...');
-        const payload: Record<string, unknown> = {
-          role: 'user',
-          content: [{ type: 'text', text: promptText }],
-        };
-        if (useBgSession) {
-          payload._meta = { 'com.google.antigravity/message': { target: 'new' } };
+        if (app && canMessage) {
+          const payload: Record<string, unknown> = {
+            role: 'user',
+            content: [{ type: 'text', text: promptText }],
+          };
+          if (useBgSession) {
+            payload._meta = { 'com.google.antigravity/message': { target: 'new' } };
+          }
+          await app.sendMessage(payload as Parameters<App['sendMessage']>[0]);
+          showToast(successNotice);
+          return;
         }
-        await app.sendMessage(payload as Parameters<App['sendMessage']>[0]);
-        showToast(successNotice);
+
+        // Global view fallback: try local ConversationService via MCP server
+        if (boot?.serverCanCreateConversation) {
+          const res = await callTool<{ dispatched: boolean; conversationId?: string; reason?: string }>(
+            'app_dispatch_ai_task',
+            { title: taskTitle, prompt: promptText },
+          );
+          if (res.dispatched) {
+            showToast(`${successNotice}（已在后台新建对话执行）`);
+            return;
+          }
+        }
+
+        // Graceful clipboard fallback so the user is never blocked
+        const copied = await copyPlainText(promptText);
+        if (copied) {
+          showToast(
+            '当前为左侧全局视图：已自动复制完整 AI 指令到剪贴板！直接粘贴到右侧对话发送即可（或从右侧面板「+ → Media Studio」打开即可免粘贴一键直连）。',
+          );
+        } else {
+          showToast('当前为左侧全局视图，请从右侧面板「+ → Media Studio」打开以直接唤起 AI。', true);
+        }
       } catch (err) {
         showToast(err instanceof Error ? err.message : '派发任务失败', true);
       } finally {
         setBusy(null);
       }
     },
-    [canMessage, showToast, useBgSession],
+    [boot?.serverCanCreateConversation, callTool, canMessage, showToast, useBgSession],
   );
 
   const handleAiGenerateFull = async () => {
@@ -849,8 +870,21 @@ export function AppWorkbench() {
         <div className="ws-brand">
           <span className="ws-brand-dot">M</span>
           <span>Media Studio</span>
-          <span className={`ws-pill ${canMessage ? 'ok' : 'warn'}`}>
-            {canMessage ? 'AI 直连' : '管理视图'}
+          <span
+            className={`ws-pill ${canMessage || boot.serverCanCreateConversation ? 'ok' : 'warn'}`}
+            title={
+              canMessage
+                ? '右侧面板模式：支持一键直连当前或后台会话'
+                : boot.serverCanCreateConversation
+                  ? '全局视图模式：支持自动新建后台会话执行 AI 任务'
+                  : '全局视图模式：点 AI 按钮会自动复制指令；从右侧面板「+ → Media Studio」打开可免粘贴直连'
+            }
+          >
+            {canMessage
+              ? 'AI 直连'
+              : boot.serverCanCreateConversation
+                ? 'AI 后台就绪'
+                : '全局视图 · 点 AI 复制指令'}
           </span>
         </div>
 

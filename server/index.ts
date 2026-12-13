@@ -99,6 +99,9 @@ function buildBootstrapPayload(preferredArticleId?: string) {
 
   return {
     dataDir: storage.dataDir,
+    serverCanCreateConversation: Boolean(
+      process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN,
+    ),
     onboarding: db.onboarding ?? { completed: false },
     preferences: db.preferences ?? { uiTheme: 'auto' },
     themes: WECHAT_THEMES,
@@ -515,6 +518,21 @@ const APP_ONLY_TOOLS = [
         role: { type: 'string' },
         appearanceAnchor: { type: 'string' },
         personality: { type: 'string' },
+      },
+    },
+    _meta: APP_ONLY_META,
+  },
+  {
+    name: 'app_dispatch_ai_task',
+    description:
+      'Fallback for global sidebar view: start a new Antigravity conversation via local ConversationService',
+    inputSchema: {
+      type: 'object',
+      required: ['prompt'],
+      properties: {
+        title: { type: 'string' },
+        prompt: { type: 'string' },
+        model: { type: 'string' },
       },
     },
     _meta: APP_ONLY_META,
@@ -1032,6 +1050,51 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         return okResult('character saved', {
           character: saved,
           bootstrap: buildBootstrapPayload(),
+        });
+      }
+
+      case 'app_dispatch_ai_task': {
+        const lsAddr = process.env.ANTIGRAVITY_LS_ADDRESS;
+        const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN;
+        const promptText = String(args.prompt || '').trim();
+        const title = String(args.title || 'Media Studio AI 任务');
+        if (!lsAddr || !csrf) {
+          return okResult('unavailable', { dispatched: false, reason: 'no_ls_env' });
+        }
+        const body: Record<string, unknown> = {
+          title,
+          tags: ['media-studio'],
+          prompt: [{ text: promptText }],
+        };
+        if (process.env.ANTIGRAVITY_PROJECT_ID) {
+          body.projectId = process.env.ANTIGRAVITY_PROJECT_ID;
+        }
+        if (typeof args.model === 'string' && args.model) {
+          body.model = args.model;
+        }
+        const res = await fetch(
+          `http://${lsAddr}/product.v1.ConversationService/CreateConversation`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Connect-Protocol-Version': '1',
+              'x-antigravity-csrf-token': csrf,
+            },
+            body: JSON.stringify(body),
+          },
+        );
+        if (!res.ok) {
+          const detail = await res.text();
+          return okResult('dispatch failed', {
+            dispatched: false,
+            reason: `HTTP ${res.status}: ${detail.slice(0, 160)}`,
+          });
+        }
+        const data = (await res.json()) as { conversation?: { id?: string } };
+        return okResult('dispatched', {
+          dispatched: true,
+          conversationId: data.conversation?.id ?? null,
         });
       }
 
