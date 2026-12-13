@@ -169,6 +169,7 @@ export function AppWorkbench() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [showWeChatWizard, setShowWeChatWizard] = useState(false);
+  const [bypassGlobalGuide, setBypassGlobalGuide] = useState(false);
 
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [active, setActive] = useState<ActiveArticlePayload | null>(null);
@@ -919,6 +920,189 @@ export function AppWorkbench() {
     return (
       <div className="ws-shell" data-theme={effectiveTheme} style={{ alignItems: 'center', justifyContent: 'center' }}>
         <div className="ws-muted">正在连接 Media Studio 本地工作台...</div>
+      </div>
+    );
+  }
+
+  // 左侧全局视图无对话上下文，默认展示引导提示图，引导用户从右侧面板「+ → Media Studio」打开
+  if (!canMessage && !boot.serverCanCreateConversation && !bypassGlobalGuide) {
+    return (
+      <div
+        className="ws-shell"
+        data-theme={effectiveTheme}
+        style={{
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '28px 20px',
+          overflowY: 'auto',
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: 640,
+            background: 'var(--ws-surface)',
+            border: '1px solid var(--ws-border)',
+            borderRadius: 18,
+            padding: '28px 28px 24px',
+            boxShadow: 'var(--ws-shadow)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 18,
+            textAlign: 'center',
+          }}
+        >
+          <div className="ws-row" style={{ justifyContent: 'center', gap: 10 }}>
+            <span className="ws-brand-dot" style={{ width: 32, height: 32, fontSize: 15 }}>
+              M
+            </span>
+            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>
+              请在右侧辅助面板打开 Media Studio
+            </h2>
+          </div>
+
+          <p className="ws-muted" style={{ margin: 0, maxWidth: 500, fontSize: 13, lineHeight: 1.65 }}>
+            当前为左侧全局视图（未绑定对话，无法一键直连 AI 生成与生图）。回到任意对话窗口，从右侧辅助面板的{' '}
+            <strong style={{ color: 'var(--ws-text)' }}>「+」</strong> 菜单打开{' '}
+            <strong style={{ color: 'var(--ws-brand)' }}>Media Studio</strong>，即可开启完整 AI 直连工作台（支持右上角最大化全屏）。
+          </p>
+
+          {/* Visual Guide Illustration */}
+          <div
+            style={{
+              width: '100%',
+              background: 'var(--ws-bg)',
+              border: '1px solid var(--ws-border)',
+              borderRadius: 14,
+              padding: 14,
+            }}
+          >
+            <svg
+              viewBox="0 0 600 260"
+              width="100%"
+              style={{ display: 'block', borderRadius: 10 }}
+              role="img"
+              aria-label="在右侧辅助面板点击加号打开 Media Studio 示意图"
+            >
+              {/* Outer App Frame */}
+              <rect x="4" y="4" width="592" height="252" rx="12" fill="#0f172a" stroke="#334155" strokeWidth="2" />
+              {/* Traffic lights */}
+              <circle cx="24" cy="20" r="4.5" fill="#ef4444" />
+              <circle cx="38" cy="20" r="4.5" fill="#f59e0b" />
+              <circle cx="52" cy="20" r="4.5" fill="#22c55e" />
+              <text x="72" y="24" fill="#94a3b8" fontSize="11" fontFamily="-apple-system, sans-serif">
+                Antigravity 工作区
+              </text>
+
+              {/* Left Sidebar (dimmed) */}
+              <rect x="14" y="36" width="56" height="208" rx="8" fill="#1e293b" opacity="0.65" />
+              <rect x="24" y="50" width="36" height="8" rx="4" fill="#475569" />
+              <rect x="24" y="68" width="36" height="8" rx="4" fill="#334155" />
+              <rect x="24" y="86" width="36" height="8" rx="4" fill="#334155" />
+              <text x="42" y="232" textAnchor="middle" fill="#64748b" fontSize="9.5" fontFamily="-apple-system, sans-serif">
+                左侧栏
+              </text>
+
+              {/* Middle Chat Pane */}
+              <rect x="80" y="36" width="215" height="208" rx="8" fill="#1e293b" />
+              <text x="94" y="56" fill="#cbd5e1" fontSize="11" fontWeight="600" fontFamily="-apple-system, sans-serif">
+                ① 任意对话窗口
+              </text>
+              <rect x="94" y="68" width="150" height="22" rx="6" fill="#334155" />
+              <rect x="120" y="100" width="160" height="28" rx="6" fill="#312e81" opacity="0.85" />
+              <rect x="94" y="138" width="136" height="20" rx="6" fill="#334155" />
+              <rect x="94" y="206" width="186" height="26" rx="7" fill="#0f172a" stroke="#475569" strokeWidth="1" />
+              <text x="104" y="223" fill="#64748b" fontSize="10" fontFamily="-apple-system, sans-serif">
+                输入「打开 Media Studio」也可唤起
+              </text>
+
+              {/* Right Aux Pane (Highlighted) */}
+              <rect x="305" y="36" width="281" height="208" rx="8" fill="#172033" stroke="#07c160" strokeWidth="2" />
+              {/* Top Tab Bar of Right Pane */}
+              <rect x="307" y="38" width="277" height="32" rx="6" fill="#1e293b" />
+              <rect x="315" y="45" width="76" height="19" rx="5" fill="#0f172a" />
+              <text x="353" y="58" textAnchor="middle" fill="#94a3b8" fontSize="10" fontFamily="-apple-system, sans-serif">
+                预览 / 终端
+              </text>
+
+              {/* Highlighted "+" Button */}
+              <circle cx="412" cy="54" r="14" fill="#07c160" opacity="0.22" />
+              <rect x="401" y="43" width="22" height="22" rx="6" fill="#07c160" />
+              <text x="412" y="59" textAnchor="middle" fill="#ffffff" fontSize="16" fontWeight="700" fontFamily="-apple-system, sans-serif">
+                +
+              </text>
+
+              {/* Callout Badge pointing to "+" */}
+              <rect x="435" y="42" width="140" height="24" rx="12" fill="#07c160" />
+              <text x="505" y="58" textAnchor="middle" fill="#ffffff" fontSize="10.5" fontWeight="700" fontFamily="-apple-system, sans-serif">
+                ② 点击这里添加面板
+              </text>
+
+              {/* Dropdown Menu Card */}
+              <rect x="352" y="78" width="212" height="122" rx="10" fill="#0f172a" stroke="#475569" strokeWidth="1.2" />
+              <text x="366" y="98" fill="#94a3b8" fontSize="10" fontFamily="-apple-system, sans-serif">
+                选择要打开的辅助面板
+              </text>
+              {/* Selected Menu Item: Media Studio */}
+              <rect x="362" y="106" width="192" height="40" rx="8" fill="#07c160" fillOpacity="0.18" stroke="#07c160" strokeWidth="1.5" />
+              <rect x="372" y="115" width="22" height="22" rx="6" fill="url(#msGrad)" />
+              <text x="383" y="130" textAnchor="middle" fill="#ffffff" fontSize="11" fontWeight="800" fontFamily="-apple-system, sans-serif">
+                M
+              </text>
+              <text x="402" y="124" fill="#f8fafc" fontSize="11.5" fontWeight="700" fontFamily="-apple-system, sans-serif">
+                Media Studio
+              </text>
+              <text x="402" y="139" fill="#86efac" fontSize="9.5" fontFamily="-apple-system, sans-serif">
+                AI 一键直连 · 自动生图 · 推草稿箱
+              </text>
+
+              {/* Other dummy menu items */}
+              <rect x="362" y="154" width="192" height="16" rx="4" fill="#1e293b" />
+              <rect x="362" y="176" width="140" height="14" rx="4" fill="#1e293b" />
+
+              {/* Bottom caption inside right pane */}
+              <text x="445" y="226" textAnchor="middle" fill="#94a3b8" fontSize="10" fontFamily="-apple-system, sans-serif">
+                打开后点击右上角最大化即可全屏操作
+              </text>
+
+              <defs>
+                <linearGradient id="msGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#07c160" />
+                  <stop offset="100%" stopColor="#6366f1" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+
+          <div className="ws-row" style={{ justifyContent: 'center', gap: 10 }}>
+            <button
+              className="ws-btn ws-btn-primary"
+              onClick={async () => {
+                const ok = await copyPlainText('打开 Media Studio 媒体工作台');
+                showToast(
+                  ok
+                    ? '已复制「打开 Media Studio 媒体工作台」，粘贴到任意对话发送即可在右侧面板打开！'
+                    : '请在任意对话输入「打开 Media Studio 媒体工作台」',
+                );
+              }}
+            >
+              <Copy size={13} /> 复制唤起口令（粘贴到对话即打开）
+            </button>
+            <button className="ws-btn" onClick={() => setBypassGlobalGuide(true)}>
+              仅查看作品 / 渠道（只读模式）
+            </button>
+          </div>
+
+          {toast && (
+            <div
+              className="ws-pill ok"
+              style={{ marginTop: 2, padding: '6px 12px', fontSize: 12, whiteSpace: 'normal' }}
+            >
+              {toast.text}
+            </div>
+          )}
+        </div>
       </div>
     );
   }
