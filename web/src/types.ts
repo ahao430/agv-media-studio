@@ -1,0 +1,128 @@
+export type AccountMode = 'manual' | 'direct_api' | 'browser_bridge' | 'third_party';
+
+export interface ClientAccount {
+  id: string;
+  name: string;
+  mode: AccountMode;
+  appId?: string;
+  hasSecret?: boolean;
+  appSecretMasked?: string;
+  authorDefault?: string;
+  defaultThemeId?: string;
+  defaultStyleId?: string;
+  defaultCharacterId?: string;
+  verified?: boolean;
+  notes?: string;
+  lastTestedAt?: string;
+  lastTestOk?: boolean;
+  lastTestMessage?: string;
+  updatedAt: string;
+}
+
+export interface StylePreset {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  positivePrompt: string;
+  negativePrompt: string;
+  aspectRatio: string;
+  coverAspectRatio: string;
+}
+
+export interface CharacterCard {
+  id: string;
+  name: string;
+  role: string;
+  appearanceAnchor: string;
+  personality: string;
+}
+
+export interface WeChatTheme {
+  id: string;
+  name: string;
+  description: string;
+  accent: string;
+  accentSoft: string;
+  textColor: string;
+  mutedColor: string;
+  bgColor: string;
+  quoteBg: string;
+  codeBg: string;
+  codeColor: string;
+  borderColor: string;
+  headingStyle: string;
+}
+
+export interface ArticleImageSlot {
+  slotIndex: number;
+  label: string;
+  caption: string;
+  prompt: string;
+  localFile?: string;
+  wechatUrl?: string;
+  wechatMediaId?: string;
+  updatedAt?: string;
+}
+
+export interface Article {
+  id: string;
+  title: string;
+  author: string;
+  digest: string;
+  markdown: string;
+  topic?: string;
+  accountId?: string;
+  themeId: string;
+  styleId?: string;
+  characterId?: string;
+  includeAiBadge: boolean;
+  status: 'draft' | 'generating' | 'ready' | 'synced' | 'published' | 'failed';
+  images: ArticleImageSlot[];
+  wechatDraftMediaId?: string;
+  wechatPublishId?: string;
+  lastSyncMessage?: string;
+  lastSyncedAt?: string;
+  updatedAt: string;
+}
+
+export interface ArticleSummary {
+  id: string;
+  title: string;
+  author: string;
+  digest: string;
+  status: Article['status'];
+  themeId: string;
+  accountId?: string;
+  styleId?: string;
+  characterId?: string;
+  imageCount: number;
+  readyImageCount: number;
+  wechatDraftMediaId?: string;
+  lastSyncMessage?: string;
+  updatedAt: string;
+}
+
+export interface ActiveArticlePayload {
+  article: Article;
+  previewHtml: string;
+  imagePreviews: Record<number, string>;
+  coverPreview: string | null;
+}
+
+export interface OnboardingState {
+  completed: boolean;
+  completedAt?: string;
+  preferredMode?: AccountMode;
+}
+
+export interface BootstrapPayload {
+  dataDir: string;
+  onboarding?: OnboardingState;
+  themes: WeChatTheme[];
+  accounts: ClientAccount[];
+  stylePresets: StylePreset[];
+  characterCards: CharacterCard[];
+  articles: ArticleSummary[];
+  active: ActiveArticlePayload | null;
+}

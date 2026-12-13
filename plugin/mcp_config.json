@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "wechat-studio": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/dist/server/index.mjs", "--data-dir=${PLUGIN_DATA}"]
+    }
+  }
+}

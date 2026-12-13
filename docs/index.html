@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WeChat Studio — Antigravity 微信公众号 AI 动漫创作工作台</title>
+    <meta
+      name="description"
+      content="基于 MCP Apps (SEP-1865) 的 Antigravity 原生微信公众号插件工作台：0 Token 本地管理、合规直调 Antigravity 模型与内置生图、5 套微信内联 CSS 皮肤实时预览、三层无缝发布接入。"
+    />
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-2: #f1f5f9;
+        --text: #0f172a;
+        --muted: #475569;
+        --border: #e2e8f0;
+        --brand: #07c160;
+        --brand-dark: #059669;
+        --brand-soft: rgba(7, 193, 96, 0.12);
+        --ai: #6366f1;
+        --ai-soft: rgba(99, 102, 241, 0.12);
+        --shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1120;
+          --surface: #111827;
+          --surface-2: #1e293b;
+          --text: #f8fafc;
+          --muted: #94a3b8;
+          --border: #1f2937;
+          --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .container {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      /* Navbar */
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        backdrop-filter: blur(12px);
+        background: color-mix(in srgb, var(--bg) 82%, transparent);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 64px;
+        gap: 16px;
+      }
+
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 16px;
+      }
+
+      .logo-badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: var(--brand);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        box-shadow: 0 6px 16px rgba(7, 193, 96, 0.35);
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .nav-links a:hover {
+        color: var(--text);
+      }
+
+      @media (max-width: 720px) {
+        .nav-links {
+          display: none;
+        }
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+        transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+        border-color: var(--brand);
+      }
+
+      .btn-primary {
+        background: var(--brand);
+        border-color: var(--brand);
+        color: #fff;
+        box-shadow: 0 8px 20px rgba(7, 193, 96, 0.28);
+      }
+
+      .btn-primary:hover {
+        background: var(--brand-dark);
+        border-color: var(--brand-dark);
+      }
+
+      /* Hero */
+      .hero {
+        padding: 64px 0 52px;
+        display: grid;
+        grid-template-columns: 1.08fr 0.92fr;
+        gap: 44px;
+        align-items: center;
+      }
+
+      @media (max-width: 900px) {
+        .hero {
+          grid-template-columns: 1fr;
+          padding-top: 40px;
+        }
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-size: 12.5px;
+        font-weight: 700;
+        margin-bottom: 16px;
+      }
+
+      h1 {
+        margin: 0 0 16px;
+        font-size: clamp(30px, 4.2vw, 46px);
+        line-height: 1.18;
+        letter-spacing: -0.02em;
+      }
+
+      .gradient-text {
+        background: linear-gradient(135deg, #07c160 0%, #6366f1 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .hero-desc {
+        font-size: 16px;
+        color: var(--muted);
+        margin: 0 0 26px;
+        max-width: 560px;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+
+      .hero-metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .hero-metrics strong {
+        color: var(--text);
+      }
+
+      /* Interactive Phone Preview */
+      .demo-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .theme-pills {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .theme-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .theme-pill.active {
+        border-color: var(--brand);
+        box-shadow: 0 0 0 1.5px var(--brand);
+      }
+
+      .swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+
+      .phone {
+        width: 100%;
+        max-width: 375px;
+        background: #ffffff;
+        color: #1f2937;
+        border-radius: 30px;
+        border: 7px solid #1e293b;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+
+      .phone-bar {
+        display: flex;
+        justify-content: space-between;
+        padding: 9px 18px 7px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        background: #f8fafc;
+        border-bottom: 1px solid #eef2f6;
+      }
+
+      .phone-screen {
+        padding: 18px 18px 22px;
+      }
+
+      .mock-cover {
+        width: 100%;
+        aspect-ratio: 2.35 / 1;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #ffe4e6 0%, #dbeafe 55%, #dcfce7 100%);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 16px;
+        margin-bottom: 12px;
+      }
+
+      .mock-cover-title {
+        font-weight: 800;
+        font-size: 13px;
+        color: #1e293b;
+      }
+
+      .mock-cover-sub {
+        font-size: 11px;
+        color: #475569;
+      }
+
+      .phone-title {
+        margin: 0 0 6px;
+        font-size: 18px;
+        line-height: 1.38;
+        font-weight: 700;
+        color: #111827;
+      }
+
+      .phone-meta {
+        font-size: 11.5px;
+        color: #6b7280;
+        margin-bottom: 14px;
+      }
+
+      .phone-meta span {
+        color: #576b95;
+        font-weight: 600;
+        margin-right: 8px;
+      }
+
+      /* Sections */
+      section {
+        padding: 56px 0;
+      }
+
+      .section-head {
+        text-align: center;
+        max-width: 680px;
+        margin: 0 auto 36px;
+      }
+
+      .section-head h2 {
+        margin: 0 0 10px;
+        font-size: clamp(24px, 3vw, 32px);
+      }
+
+      .section-head p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 18px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+      }
+
+      .card-badge {
+        align-self: flex-start;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 999px;
+      }
+
+      .badge-green {
+        background: var(--brand-soft);
+        color: var(--brand);
+      }
+
+      .badge-ai {
+        background: var(--ai-soft);
+        color: var(--ai);
+      }
+
+      .card h3 {
+        margin: 0;
+        font-size: 17px;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      /* Code install block */
+      .install-box {
+        background: #0f172a;
+        color: #e2e8f0;
+        border-radius: 16px;
+        padding: 22px 24px;
+        border: 1px solid #1e293b;
+        position: relative;
+        overflow-x: auto;
+      }
+
+      .install-box pre {
+        margin: 0;
+        font-family: Menlo, Monaco, Consolas, monospace;
+        font-size: 13.5px;
+        line-height: 1.7;
+      }
+
+      .copy-btn {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        background: #1e293b;
+        color: #f8fafc;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .copy-btn:hover {
+        background: #334155;
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 28px 0 42px;
+        text-align: center;
+        font-size: 13px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav">
+        <a class="logo" href="#">
+          <span class="logo-badge">W</span>
+          <span>WeChat Studio</span>
+        </a>
+        <nav class="nav-links">
+          <a href="#features">核心特性</a>
+          <a href="#onboarding">三种接入方式</a>
+          <a href="#install">快速安装</a>
+        </nav>
+        <a class="btn btn-primary" href="https://github.com/ahao430/agv-wx-studio" target="_blank" rel="noreferrer">
+          GitHub 仓库
+        </a>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Hero -->
+      <section class="hero">
+        <div>
+          <div class="eyebrow">Antigravity MCP Apps · SEP-1865 原生插件</div>
+          <h1>
+            把微信公众号创作流<br />
+            <span class="gradient-text">装进 Antigravity 工作台</span>
+          </h1>
+          <p class="hero-desc">
+            零反代风险、日常管理 <strong>0 Token 消耗</strong>：按需一键直调 Antigravity 模型写文章 + 内置生图画动漫插画，实时手机端微信内联 CSS 预览，支持免配置复制、API 直连推送草稿箱与未认证号浏览器桥接。
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">3 分钟本地部署</a>
+            <a class="btn" href="https://github.com/ahao430/agv-wx-studio" target="_blank" rel="noreferrer">
+              查看源码 & 文档
+            </a>
+          </div>
+          <div class="hero-metrics">
+            <span><strong>4</strong> 个精简模型工具</span>
+            <span><strong>16</strong> 个 0-Token 本地工具</span>
+            <span><strong>5</strong> 套微信内联皮肤</span>
+            <span><strong>3</strong> 种公众号接入模式</span>
+          </div>
+        </div>
+
+        <!-- Live Interactive Theme Demo -->
+        <div class="demo-wrap">
+          <div class="theme-pills" id="themePills"></div>
+          <div class="phone">
+            <div class="phone-bar">
+              <span>9:41</span>
+              <span>微信公众号实时预览</span>
+              <span>5G 100%</span>
+            </div>
+            <div class="phone-screen" id="phoneScreen">
+              <div class="mock-cover">
+                <div>
+                  <div class="mock-cover-title">2.35:1 动漫封面插画</div>
+                  <div class="mock-cover-sub">角色设定卡 · 画风一致性锁定</div>
+                </div>
+                <span style="font-size: 28px">✨</span>
+              </div>
+              <h3 class="phone-title">用 Antigravity 打造全自动微信公众号动漫工作台</h3>
+              <div class="phone-meta">
+                <span>WeChat Studio</span> 柚子 · 刚刚
+              </div>
+              <div id="previewContent"></div>
+            </div>
+          </div>
+          <div style="font-size: 12px; color: var(--muted)">
+            👆 点击上方主题芯片，实时体验微信内联 CSS 排版效果
+          </div>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section id="features">
+        <div class="section-head">
+          <h2>为什么做成 Antigravity 原生插件，而不是外部 Web？</h2>
+          <p>合规直连模型、彻底杜绝反代隐患，同时把日常操作全部本地化做到真正的 0 Token 消耗。</p>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <span class="card-badge badge-green">0 Token 本地闭环</span>
+            <h3>模型不可见的 App-Only 工具</h3>
+            <p>
+              文章列表、Markdown 编辑、微信内联 CSS 编译、手机预览、动漫资产库、账号配置和微信素材上传全部走 <code>visibility: ["app"]</code>，日常点点点不花 1 个 Token。
+            </p>
+          </div>
+          <div class="card">
+            <span class="card-badge badge-ai">合规直调 Antigravity</span>
+            <h3>独立后台会话一键写作与生图</h3>
+            <p>
+              点击「一键 AI 生成」通过官方 <code>app.sendMessage</code> 派发独立后台会话，主模型写带 <code>[[IMAGE_N]]</code> 槽位的正文，内置 <code>image-generator</code> 并行画动漫图并自动回填。
+            </p>
+          </div>
+          <div class="card">
+            <span class="card-badge badge-ai">角色与画风锚定</span>
+            <h3>风格模板 + 角色设定卡 + 单图重绘</h3>
+            <p>
+              内置 4 套动漫风格与 2 张主角设定卡，锁定发型、瞳色与服装锚点。某张插画不满意？点一下「AI 重绘此图」只重画单张，不浪费额度。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3-Tier Onboarding -->
+      <section id="onboarding">
+        <div class="section-head">
+          <h2>三种接入方式，覆盖全部微信公众号类型</h2>
+          <p>内建 3 步交互式新手引导与常驻「使用教程」，从零配置到全自动推送平滑升级。</p>
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <span class="card-badge badge-green">最简单 · 0 门槛</span>
+            <h3>1. 免配置一键复制</h3>
+            <p>
+              装好插件就能用。点击「复制微信富文本」，去公众号后台直接 <code>Cmd+V</code> 粘贴即可完整保留内联样式，并自动导出本地 HTML/Markdown 与原图包。
+            </p>
+          </div>
+          <div class="card">
+            <span class="card-badge badge-ai">已认证号 · 全自动</span>
+            <h3>2. API 直连推送草稿箱</h3>
+            <p>
+              填入 AppID / AppSecret，自动维护 <code>access_token</code> 刷新锁，遇到 <code>40164</code> 自动提取白名单 IP，自动传图换链至 <code>mmbiz.qpic.cn</code> 并安全写入草稿箱。
+            </p>
+          </div>
+          <div class="card">
+            <span class="card-badge badge-ai">个人未认证号兜底</span>
+            <h3>3. 浏览器桥接自动填入</h3>
+            <p>
+              无 API 权限也不怕！一键派发 Antigravity 内置浏览器打开 <code>mp.weixin.qq.com</code>，扫码登录一次后自动填好标题、作者、摘要、正文与封面并保存草稿。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Install -->
+      <section id="install">
+        <div class="section-head">
+          <h2>30 秒本地构建并安装到 Antigravity</h2>
+          <p>需要 Node.js 20+。构建为单文件 UI + 独立 ESM Server，安装后 Antigravity 自动发现，无需重启。</p>
+        </div>
+        <div class="install-box">
+          <button class="copy-btn" id="copyInstallBtn">复制命令</button>
+          <pre id="installCode">git clone git@github.com:ahao430/agv-wx-studio.git
+cd agv-wx-studio
+npm install
+npm run build
+npm run install:plugin</pre>
+        </div>
+        <p style="text-align: center; color: var(--muted); font-size: 13.5px; margin-top: 14px">
+          安装完成后，在 Antigravity 右侧辅助面板点击 <strong>+ → WeChat Studio</strong> 即可打开并体验 3 步新手引导。
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container">
+        WeChat Studio (agv-wx-studio) · Built for Google Antigravity MCP Apps ·
+        <a href="https://github.com/ahao430/agv-wx-studio" target="_blank" rel="noreferrer" style="text-decoration: underline">
+          GitHub
+        </a>
+      </div>
+    </footer>
+
+    <script>
+      const THEMES = [
+        { id: 'anime-coral', name: '动漫珊瑚粉', accent: '#FF6B6B', soft: '#FFF1F0', border: '#FFD6D6', style: 'pill' },
+        { id: 'wechat-classic', name: '微信翡翠绿', accent: '#07C160', soft: '#ECFDF3', border: '#C6F0D8', style: 'bar' },
+        { id: 'tech-cobalt', name: '极客科技蓝', accent: '#2563EB', soft: '#EFF6FF', border: '#BFDBFE', style: 'bar' },
+        { id: 'warm-paper', name: '暖纸书卷', accent: '#B45309', soft: '#FEF3C7', border: '#FDE68A', style: 'underline' },
+        { id: 'minimal-ink', name: '极简墨韵', accent: '#111827', soft: '#F3F4F6', border: '#E5E7EB', style: 'minimal' },
+      ];
+
+      let activeTheme = THEMES[0];
+
+      function renderPreview() {
+        const t = activeTheme;
+        const headingHtml =
+          t.style === 'pill'
+            ? `<div style="margin:14px 0 8px"><span style="display:inline-block;background:${t.accent};color:#fff;font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px">一、为什么选择原生插件工作台？</span></div>`
+            : t.style === 'underline'
+              ? `<div style="margin:14px 0 8px;padding-bottom:4px;border-bottom:2px solid ${t.accent};font-size:15px;font-weight:700;color:#1f2937">一、为什么选择原生插件工作台？</div>`
+              : t.style === 'minimal'
+                ? `<div style="margin:14px 0 8px;font-size:15px;font-weight:700;color:#1f2937">一、为什么选择原生插件工作台？</div>`
+                : `<div style="margin:14px 0 8px;padding-left:8px;border-left:3.5px solid ${t.accent};font-size:15px;font-weight:700;color:#1f2937">一、为什么选择原生插件工作台？</div>`;
+
+        document.getElementById('previewContent').innerHTML = `
+          <p style="margin:0 0 10px;font-size:13.5px;line-height:1.75;color:#2b2d42">
+            管理与预览完全在本地运行，只有点击一键生成或单图重绘时才唤醒 Antigravity。
+          </p>
+          ${headingHtml}
+          <blockquote style="margin:10px 0;padding:10px 12px;background:${t.soft};border-left:3px solid ${t.accent};border-radius:0 8px 8px 0;font-size:12.5px;color:#334155">
+            内置 <strong>5 套微信内联 CSS 主题</strong>，所见即所得，一键复制粘贴到公众号后台不丢样式。
+          </blockquote>
+          <div style="margin-top:14px;padding:8px 10px;border-radius:8px;background:${t.soft};border:1px solid ${t.border};font-size:11.5px;color:#64748b;text-align:center">
+            ✨ 本文部分文案与动漫插画由 AI 辅助创作生成
+          </div>
+        `;
+      }
+
+      function renderPills() {
+        const container = document.getElementById('themePills');
+        container.innerHTML = '';
+        for (const t of THEMES) {
+          const btn = document.createElement('button');
+          btn.className = 'theme-pill' + (t.id === activeTheme.id ? ' active' : '');
+          btn.innerHTML = `<span class="swatch" style="background:${t.accent}"></span>${t.name}`;
+          btn.onclick = () => {
+            activeTheme = t;
+            renderPills();
+            renderPreview();
+          };
+          container.appendChild(btn);
+        }
+      }
+
+      renderPills();
+      renderPreview();
+
+      document.getElementById('copyInstallBtn').onclick = async () => {
+        const text = document.getElementById('installCode').textContent;
+        await navigator.clipboard.writeText(text);
+        const btn = document.getElementById('copyInstallBtn');
+        btn.textContent = '已复制 ✓';
+        setTimeout(() => (btn.textContent = '复制命令'), 1800);
+      };
+    </script>
+  </body>
+</html>
