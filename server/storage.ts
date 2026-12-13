@@ -5,8 +5,10 @@ import type {
   Article,
   ArticleImageSlot,
   CharacterCard,
+  CreationTemplate,
   StudioDatabase,
   StylePreset,
+  UiThemeMode,
   WeChatAccount,
   WeChatTheme,
 } from './types.js';
@@ -60,7 +62,7 @@ export const WECHAT_THEMES: WeChatTheme[] = [
   {
     id: 'warm-paper',
     name: '暖纸书卷',
-    description: '柔和低对比度，适合深度长文与随笔连载',
+    description: '柔和低对比度，适合小说连载与深度长文',
     accent: '#B45309',
     accentSoft: '#FEF3C7',
     textColor: '#3B2F2F',
@@ -75,7 +77,7 @@ export const WECHAT_THEMES: WeChatTheme[] = [
   {
     id: 'minimal-ink',
     name: '极简墨韵',
-    description: '高对比极简排版，突出动漫画面与留白',
+    description: '高对比极简排版，突出画面与留白',
     accent: '#111827',
     accentSoft: '#F3F4F6',
     textColor: '#1F2937',
@@ -89,6 +91,144 @@ export const WECHAT_THEMES: WeChatTheme[] = [
   },
 ];
 
+function makeSvgRefCard(title: string, subtitle: string, bg1: string, bg2: string, accent: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bg1}"/>
+        <stop offset="100%" stop-color="${bg2}"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="180" rx="14" fill="url(#g)"/>
+    <circle cx="272" cy="42" r="34" fill="${accent}" fill-opacity="0.22"/>
+    <circle cx="52" cy="148" r="46" fill="${accent}" fill-opacity="0.16"/>
+    <rect x="20" y="22" width="76" height="22" rx="11" fill="${accent}" fill-opacity="0.9"/>
+    <text x="58" y="37" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#ffffff">视觉参考</text>
+    <text x="20" y="102" font-family="sans-serif" font-size="19" font-weight="800" fill="#0f172a">${title}</text>
+    <text x="20" y="128" font-family="sans-serif" font-size="12" fill="#334155">${subtitle}</text>
+  </svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf-8').toString('base64')}`;
+}
+
+export function createDefaultTemplates(ts: string): CreationTemplate[] {
+  return [
+    {
+      id: 'tpl_wechat_anime',
+      name: '日系治愈动漫图文',
+      contentType: 'article_illustrated',
+      badge: '公众号爆款',
+      description: '温和有共鸣的故事/科普长文 + 3 张新海诚/吉卜力质感动漫插画',
+      writingPrompt:
+        '写一篇适合移动端阅读的公众号深度图文：开头用生活化场景引入，分 3 个清晰小节，段距轻快，穿插 1-2 句金句引用块，每节搭配一个 [[IMAGE_N: 画面图注]] 槽位。',
+      visualPrompt:
+        'Japanese healing anime illustration, Makoto Shinkai and Studio Ghibli inspired warm sunlight, crisp clean lineart, soft pastel palette, expressive character, editorial composition, no text, no watermark',
+      negativePrompt: 'text, watermark, blurry, lowres, extra fingers, cluttered background',
+      aspectRatio: '16:9',
+      coverAspectRatio: '21:9',
+      defaultThemeId: 'anime-coral',
+      defaultPlatform: 'wechat',
+      recommendedImageCount: 3,
+      referenceImageData: makeSvgRefCard('日系治愈动漫', '暖阳 · 清新线条 · 16:9', '#FFE4E6', '#FEF3C7', '#FF6B6B'),
+      createdAt: ts,
+    },
+    {
+      id: 'tpl_comic_4koma',
+      name: '四格轻漫连载',
+      contentType: 'comic',
+      badge: '连载漫画',
+      description: '起承转合 4 格分镜脚本 + 角色外观严格锁定的全彩日漫格',
+      writingPrompt:
+        '按「起、承、转、合」四幕结构创作一篇幽默有梗的轻漫画：每一格写清楚【旁白/台词】与【镜头动作】，并在每格下方放置对应的 [[IMAGE_1]] 至 [[IMAGE_4]] 槽位。',
+      visualPrompt:
+        'Full color Japanese slice-of-life 4-koma manga panel, expressive character acting, clean ink outlines, cheerful bright studio colors, clean framing, no speech bubble text, no watermark',
+      negativePrompt: 'text, letters, kanji, speech bubble text, watermark, blurry, bad hands',
+      aspectRatio: '4:3',
+      coverAspectRatio: '21:9',
+      defaultThemeId: 'anime-coral',
+      defaultPlatform: 'wechat',
+      recommendedImageCount: 4,
+      referenceImageData: makeSvgRefCard('四格轻漫连载', '起承转合 · 4:3 分镜格', '#FCE7F3', '#E0E7FF', '#EC4899'),
+      createdAt: ts,
+    },
+    {
+      id: 'tpl_novel_fantasy',
+      name: '轻小说 / 都市奇幻连载',
+      contentType: 'novel',
+      badge: '小说创作',
+      description: '强画面感与悬念钩子的连载小说章节（约 2000 字）+ 关键场景插画',
+      writingPrompt:
+        '以网文/轻小说笔法创作本章正文：注重环境氛围、人物微表情与自然对话，节奏张弛有度，章末留下强悬念钩子；在情绪高潮处插入 1-2 个 [[IMAGE_N: 章节插画]] 槽位，并在末尾附 80 字「本章摘要」方便续写下一章。',
+      visualPrompt:
+        'Japanese light novel cover and chapter illustration, dramatic cinematic anime lighting, rich atmospheric depth, detailed character portrait in scene, painterly cel-shading, no text, no watermark',
+      negativePrompt: 'text, watermark, chibi, lowres, bad anatomy, flat lighting',
+      aspectRatio: '16:9',
+      coverAspectRatio: '3:4',
+      defaultThemeId: 'warm-paper',
+      defaultPlatform: 'wechat',
+      recommendedImageCount: 2,
+      referenceImageData: makeSvgRefCard('轻小说章节', '强氛围 · 悬念钩子 · 书卷风', '#FEF3C7', '#FFEDD5', '#B45309'),
+      createdAt: ts,
+    },
+    {
+      id: 'tpl_xhs_cards',
+      name: '小红书爆款图文笔记',
+      contentType: 'xiaohongshu',
+      badge: '小红书',
+      description: '高点击率标题 + 轻快 Emoji 分点正文 + 3:4 竖版高颜值插画 + 热门标签',
+      writingPrompt:
+        '按小红书爆款笔记结构创作：标题包含强情绪或数字收益（<=20字）；正文短句分段、适度使用 Emoji 和清单符号，信息密度高且真诚口语化；配 3-4 张 3:4 竖版插图槽位 [[IMAGE_N: 画面说明]]；结尾提供 5-8 个精准 #话题标签。',
+      visualPrompt:
+        'Aesthetic Xiaohongshu lifestyle anime editorial illustration, trendy cozy pastel palette, clean minimal composition, eye-catching focal subject, vertical 3:4 poster aesthetic, no text, no watermark',
+      negativePrompt: 'text, watermark, dark muddy colors, cluttered layout, lowres',
+      aspectRatio: '3:4',
+      coverAspectRatio: '3:4',
+      defaultThemeId: 'anime-coral',
+      defaultPlatform: 'xiaohongshu',
+      recommendedImageCount: 3,
+      referenceImageData: makeSvgRefCard('小红书图文笔记', '3:4 竖版高颜值 · 话题标签', '#FFE4E6', '#F3E8FF', '#FF2442'),
+      createdAt: ts,
+    },
+    {
+      id: 'tpl_video_short',
+      name: '60 秒动漫解说短视频脚本',
+      contentType: 'video_script',
+      badge: '短视频/漫剧',
+      description: '黄金 3 秒钩子 + 分镜表（景别/画面/口播台词/BGM）+ 关键帧预览图',
+      writingPrompt:
+        '创作一份 60 秒短视频/漫剧分镜脚本：先给 3 秒吸睛开场，再按【镜头 1~5】列出时间段、景别、画面动作、口播台词与音效建议，并为前 3 个核心镜头配置 [[IMAGE_N: 关键帧描述]] 预览图槽位。',
+      visualPrompt:
+        'Cinematic anime storyboard keyframe, dynamic camera angle, vibrant rim lighting, high-energy futuristic studio or scenic backdrop, 16:9 widescreen film look, no text, no subtitles, no watermark',
+      negativePrompt: 'text, subtitles, watermark, static boring pose, blurry',
+      aspectRatio: '16:9',
+      coverAspectRatio: '16:9',
+      defaultThemeId: 'tech-cobalt',
+      defaultPlatform: 'douyin',
+      recommendedImageCount: 3,
+      referenceImageData: makeSvgRefCard('短视频分镜脚本', '黄金 3 秒 · 关键帧 16:9', '#DBEAFE', '#E0E7FF', '#2563EB'),
+      createdAt: ts,
+    },
+    {
+      id: 'tpl_article_pure',
+      name: '深度科技 / 商业长文专栏',
+      contentType: 'article',
+      badge: '纯文字专栏',
+      description: '逻辑严密、观点犀利的纯文字深度文章，无需配图干扰阅读',
+      writingPrompt:
+        '写一篇结构严谨的深度专栏长文：提出反常识核心论点，使用「背景现状 → 核心拆解 → 实操方法论 → 结语思考」四段式结构，善用小标题、编号清单与对比总结，无需插入图片槽位。',
+      visualPrompt:
+        'Minimalist modern editorial cover art, clean geometric abstract shapes, deep cobalt and slate palette, subtle paper grain, no text, no watermark',
+      negativePrompt: 'text, watermark, cluttered, noisy',
+      aspectRatio: '16:9',
+      coverAspectRatio: '21:9',
+      defaultThemeId: 'minimal-ink',
+      defaultPlatform: 'wechat',
+      recommendedImageCount: 0,
+      referenceImageData: makeSvgRefCard('深度长文专栏', '极简墨韵 · 高信息密度', '#F1F5F9', '#E2E8F0', '#111827'),
+      createdAt: ts,
+    },
+  ];
+}
+
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -100,34 +240,53 @@ export function createId(prefix: string): string {
 function createInitialDatabase(): StudioDatabase {
   const ts = nowIso();
   return {
-    version: 1,
+    version: 2,
     onboarding: {
       completed: false,
     },
+    preferences: {
+      uiTheme: 'auto',
+    },
     accounts: [
       {
-        id: 'acc_default_manual',
-        name: '默认创作空间（免配置）',
+        id: 'acc_default_wechat',
+        name: '微信公众号（免配置空间）',
+        platform: 'wechat',
         mode: 'manual',
-        authorDefault: 'WeChat Studio',
+        authorDefault: 'Media Studio',
         defaultThemeId: 'anime-coral',
         defaultStyleId: 'style_healing_anime',
         defaultCharacterId: 'char_yuzu',
         verified: false,
-        notes: '无需配置 AppID，随时一键复制微信内联富文本或导出图文包，也支持切换为浏览器桥接或 API 直连。',
+        notes: '无需配置 AppID，随时一键复制微信内联富文本，也可切换为 API 直连或浏览器桥接。',
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      {
+        id: 'acc_default_xhs',
+        name: '小红书创作号（浏览器桥接）',
+        platform: 'xiaohongshu',
+        mode: 'browser_bridge',
+        authorDefault: '柚子的漫记',
+        defaultThemeId: 'anime-coral',
+        defaultStyleId: 'style_healing_anime',
+        defaultCharacterId: 'char_yuzu',
+        verified: false,
+        notes: '支持一键复制小红书正文+热门标签，或一键唤起浏览器自动填入 creator.xiaohongshu.com 草稿。',
         createdAt: ts,
         updatedAt: ts,
       },
     ],
+    templates: createDefaultTemplates(ts),
     stylePresets: [
       {
         id: 'style_healing_anime',
         name: '日系治愈动漫',
         category: '动漫插画',
-        description: '新海诚/吉卜力质感，柔和自然光影与温暖色调，非常适合公众号故事与科普配图',
+        description: '新海诚/吉卜力质感，柔和自然光影与温暖色调',
         positivePrompt:
-          'Japanese healing anime illustration, Makoto Shinkai and Studio Ghibli inspired lighting, clean crisp lineart, warm sunlight, soft pastel atmosphere, expressive character, high detail editorial illustration, no text, no watermark',
-        negativePrompt: 'text, watermark, blurry, lowres, distorted hands, extra fingers, cluttered background, logo',
+          'Japanese healing anime illustration, Makoto Shinkai and Studio Ghibli inspired lighting, clean crisp lineart, warm sunlight, soft pastel atmosphere, expressive character, no text, no watermark',
+        negativePrompt: 'text, watermark, blurry, lowres, distorted hands, extra fingers',
         aspectRatio: '16:9',
         coverAspectRatio: '21:9',
         createdAt: ts,
@@ -136,10 +295,10 @@ function createInitialDatabase(): StudioDatabase {
         id: 'style_cyber_anime',
         name: '赛博霓虹线条',
         category: '科技动漫',
-        description: '高对比霓虹光影与利落赛博线条，适合 AI 前沿、极客工具与未来趋势文章',
+        description: '高对比霓虹光影与利落赛博线条，适合 AI 与科幻题材',
         positivePrompt:
-          'Modern cyberpunk anime key visual, sharp clean cel-shading, glowing cyan and magenta rim lighting, futuristic studio desk with holographic displays, cinematic composition, ultra clean illustration, no text, no watermark',
-        negativePrompt: 'text, watermark, muddy colors, lowres, deformed anatomy, noisy artifacts',
+          'Modern cyberpunk anime key visual, sharp clean cel-shading, glowing cyan and magenta rim lighting, cinematic composition, ultra clean illustration, no text, no watermark',
+        negativePrompt: 'text, watermark, muddy colors, lowres, deformed anatomy',
         aspectRatio: '16:9',
         coverAspectRatio: '21:9',
         createdAt: ts,
@@ -148,24 +307,12 @@ function createInitialDatabase(): StudioDatabase {
         id: 'style_flat_editorial',
         name: '杂志扁平插画',
         category: '信息图文',
-        description: 'Notion/纽约客风格现代扁平矢量插画，信息密度友好、耐看专业',
+        description: '现代扁平矢量插画，耐看专业，适合小红书干货卡与专栏',
         positivePrompt:
           'Modern editorial flat vector illustration, clean geometric shapes, subtle paper grain texture, harmonious warm coral and cobalt palette, minimalist storytelling composition, no text, no watermark',
-        negativePrompt: 'photorealistic, text, watermark, messy lines, dark muddy shadows',
-        aspectRatio: '16:9',
-        coverAspectRatio: '21:9',
-        createdAt: ts,
-      },
-      {
-        id: 'style_4koma_comic',
-        name: '轻漫分镜四格',
-        category: '连载漫画',
-        description: '明快日漫轻喜剧风格，适合职场趣事、产品吐槽与角色对话',
-        positivePrompt:
-          'Clean Japanese slice-of-life manga illustration in full color, expressive chibi-leaning anime proportions, clear clean ink lines, bright cheerful studio colors, clean white margin framing, no speech bubble text, no watermark',
-        negativePrompt: 'text, letters, kanji, speech bubbles with text, watermark, blurry, bad hands',
-        aspectRatio: '4:3',
-        coverAspectRatio: '21:9',
+        negativePrompt: 'photorealistic, text, watermark, messy lines',
+        aspectRatio: '3:4',
+        coverAspectRatio: '3:4',
         createdAt: ts,
       },
     ],
@@ -182,59 +329,55 @@ function createInitialDatabase(): StudioDatabase {
       {
         id: 'char_silver',
         name: '小银 (Silver)',
-        role: '极客猫耳研究员',
+        role: '极客研究员',
         appearanceAnchor:
-          'A sleek anime tech mascot character with silver-white messy hair, round minimalist glasses, wearing a navy techwear hoodie with glowing emerald trim and holding a glowing tablet',
-        personality: '理性、犀利、热衷硬核效率与 AI 工具拆解',
+          'A sleek anime tech character with silver-white messy hair, round minimalist glasses, wearing a navy techwear hoodie with glowing emerald trim and holding a glowing tablet',
+        personality: '理性、犀利、热衷硬核效率与未来科技',
         createdAt: ts,
       },
     ],
     articles: [
       {
         id: 'art_welcome_demo',
-        title: '用 Antigravity 打造你的全自动微信公众号动漫工作台',
-        author: 'WeChat Studio',
-        digest: '零反代风险、0 Token 本地管理：一键生成动漫图文、实时手机端排版预览、无缝同步微信草稿箱。',
-        topic: 'Antigravity 微信公众号动漫工作台上手指南',
-        accountId: 'acc_default_manual',
+        title: '用 Antigravity 打造全媒体 AI 创作工作台（公众号 + 小红书 + 小说）',
+        author: 'Media Studio',
+        digest: '0 Token 本地管理、合规直调 Antigravity 模型与内置生图：支持图文、漫画、小说、小红书笔记与短视频脚本。',
+        topic: 'Antigravity 全媒体 AI 创作工作台上手指南',
+        contentType: 'article_illustrated',
+        templateId: 'tpl_wechat_anime',
+        platform: 'wechat',
+        tags: ['AI创作', 'Antigravity', '效率工具', '自媒体'],
+        accountId: 'acc_default_wechat',
         themeId: 'anime-coral',
         styleId: 'style_healing_anime',
         characterId: 'char_yuzu',
         includeAiBadge: true,
         status: 'draft',
-        markdown: `你是不是也经历过这样的公众号日更焦虑：选题想半天、配图到处找还怕侵权、排版调格式耗掉一小时？
+        markdown: `欢迎来到全新的 **Media Studio（全媒体 AI 创作工作台）**！
 
-今天我们把整个创作流搬进了 **Antigravity 原生插件工作台**——管理与预览完全在本地运行（0 Token 消耗），只有真正需要创作时才一键唤醒 Antigravity 模型与内置生图能力。
+在左侧选择你的创作类型（图文配插画、多格漫画、小说创作、纯文字长文、小红书图文、短视频脚本），点选一套自带提示词和参考图的预设模板，即可一键直调 Antigravity 完成全链路创作。
 
-[[IMAGE_1: 柚子在阳光洒满的桌前，打开笔记本一键生成动漫插画与公众号排版]]
+[[IMAGE_1: 柚子在阳光工作室里切换公众号、小红书与小说创作模式]]
 
-## 一、为什么选择原生工作台？
+## 核心升级亮点
 
-1. **合规直连模型**：直接通过 Antigravity 官方 MCP App 能力派发任务，不需要任何外部反代或中转。
-2. **角色与画风锚定**：内置「风格模板」与「角色设定卡」，保证同一篇甚至整个连载系列的动漫主角画风稳定。
-3. **微信内联 CSS 实时预览**：右侧改完 Markdown，中间的手机模拟器即时渲染微信合规样式，所见即所得。
-
-> 提示：点击左侧「一键 AI 生成文章 + 动漫插画」，可以立刻体验从选题到配图的全自动闭环！
-
-## 二、三种接入方式，怎么顺手怎么来
-
-- **免配置立即可用**：点一下「复制微信富文本」，去公众号后台 \`Cmd+V\` 粘贴即可保留全部样式。
-- **API 直连全自动**：已认证号填入 AppID/AppSecret，自动转存图片至微信素材库并推送草稿箱。
-- **浏览器桥接**：个人未认证号一键唤起 Antigravity 浏览器，自动填入公众号后台草稿。`,
+- **6 种创作形态**：写公众号长文、画四格连载漫画、写长篇小说续写章节、发小红书 3:4 笔记、出短视频分镜脚本，一站搞定。
+- **自带参考图的预设模板**：不再从零憋提示词，选模板即锁定文风与画风。
+- **多渠道无缝发布**：微信公众号支持 API 直连 / 浏览器桥接 / 一键复制；小红书支持 3:4 预览、自动话题标签与浏览器桥接发布。`,
         images: [
           {
             slotIndex: 0,
-            label: '封面图 (2.35:1)',
-            caption: '阳光工作室里的动漫创作桌面',
+            label: '封面图',
+            caption: '阳光工作室里的全媒体创作桌面',
             prompt:
-              'Japanese healing anime illustration, Makoto Shinkai inspired warm sunlight, A cheerful young anime girl with short warm chestnut bob hair, small yellow hairclip, cream knit cardigan, working happily at a tidy desk with floating anime storyboards and glowing green chat bubbles, wide 21:9 banner composition, no text, no watermark',
+              'Japanese healing anime illustration, warm sunlight, cheerful young anime girl with short chestnut bob hair and yellow hairclip working at a clean modern desk, wide banner composition, no text, no watermark',
           },
           {
             slotIndex: 1,
             label: '插图 1',
-            caption: '柚子在阳光洒满的桌前，打开笔记本一键生成动漫插画与公众号排版',
+            caption: '柚子在阳光工作室里切换公众号、小红书与小说创作模式',
             prompt:
-              'Japanese healing anime illustration, A cheerful young anime girl with short warm chestnut bob hair, small yellow hairclip, cream knit cardigan over mint collared shirt, sitting by a sunlit window desk with a laptop showing colorful comic panels, warm cozy atmosphere, 16:9 composition, no text, no watermark',
+              'Japanese healing anime illustration, cheerful young anime girl with short chestnut bob hair and yellow hairclip, cream knit cardigan, smiling by a sunlit window desk with storyboards and tablet, 16:9, no text, no watermark',
           },
         ],
         createdAt: ts,
@@ -266,11 +409,70 @@ export class StudioStorage {
     try {
       const raw = fs.readFileSync(this.dbPath, 'utf-8');
       const parsed = JSON.parse(raw) as StudioDatabase;
-      if (!parsed.onboarding) parsed.onboarding = { completed: false };
-      if (!parsed.accounts) parsed.accounts = [];
-      if (!parsed.stylePresets) parsed.stylePresets = [];
-      if (!parsed.characterCards) parsed.characterCards = [];
-      if (!parsed.articles) parsed.articles = [];
+      let dirty = false;
+      const ts = nowIso();
+
+      if (!parsed.onboarding) {
+        parsed.onboarding = { completed: false };
+        dirty = true;
+      }
+      if (!parsed.preferences) {
+        parsed.preferences = { uiTheme: 'auto' };
+        dirty = true;
+      }
+      if (!parsed.accounts) {
+        parsed.accounts = [];
+        dirty = true;
+      }
+      for (const acc of parsed.accounts) {
+        if (!acc.platform) {
+          acc.platform = 'wechat';
+          dirty = true;
+        }
+      }
+      if (!parsed.accounts.some((a) => a.platform === 'xiaohongshu')) {
+        parsed.accounts.push({
+          id: 'acc_default_xhs',
+          name: '小红书创作号（浏览器桥接）',
+          platform: 'xiaohongshu',
+          mode: 'browser_bridge',
+          authorDefault: 'Media Studio',
+          defaultThemeId: 'anime-coral',
+          createdAt: ts,
+          updatedAt: ts,
+        });
+        dirty = true;
+      }
+      if (!parsed.templates || parsed.templates.length === 0) {
+        parsed.templates = createDefaultTemplates(ts);
+        dirty = true;
+      }
+      if (!parsed.stylePresets) {
+        parsed.stylePresets = [];
+        dirty = true;
+      }
+      if (!parsed.characterCards) {
+        parsed.characterCards = [];
+        dirty = true;
+      }
+      if (!parsed.articles) {
+        parsed.articles = [];
+        dirty = true;
+      }
+      for (const art of parsed.articles) {
+        if (!art.contentType) {
+          art.contentType = 'article_illustrated';
+          dirty = true;
+        }
+        if (!art.platform) {
+          art.platform = 'wechat';
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        parsed.version = 2;
+        this.writeDb(parsed);
+      }
       return parsed;
     } catch {
       const fresh = createInitialDatabase();
@@ -335,13 +537,81 @@ export class StudioStorage {
           ? 'image/webp'
           : ext === '.gif'
             ? 'image/gif'
-            : 'image/png';
+            : ext === '.svg'
+              ? 'image/svg+xml'
+              : 'image/png';
     const buf = fs.readFileSync(full);
     return `data:${mime};base64,${buf.toString('base64')}`;
   }
 
   public getTheme(themeId?: string): WeChatTheme {
     return WECHAT_THEMES.find((t) => t.id === themeId) ?? WECHAT_THEMES[0];
+  }
+
+  public setUiTheme(uiTheme: UiThemeMode) {
+    const db = this.readDb();
+    db.preferences = { ...(db.preferences ?? { uiTheme: 'auto' }), uiTheme };
+    this.writeDb(db);
+    return db.preferences;
+  }
+
+  public setOnboarding(completed: boolean, preferredMode?: WeChatAccount['mode']) {
+    const db = this.readDb();
+    db.onboarding = {
+      completed,
+      completedAt: completed ? nowIso() : undefined,
+      preferredMode: preferredMode ?? db.onboarding?.preferredMode,
+    };
+    this.writeDb(db);
+    return db.onboarding;
+  }
+
+  public upsertTemplate(input: Partial<CreationTemplate> & { name: string }): CreationTemplate {
+    const db = this.readDb();
+    const ts = nowIso();
+    const idx = input.id ? db.templates.findIndex((t) => t.id === input.id) : -1;
+    if (idx >= 0) {
+      const updated: CreationTemplate = {
+        ...db.templates[idx],
+        ...input,
+        id: db.templates[idx].id,
+      };
+      db.templates[idx] = updated;
+      this.writeDb(db);
+      return updated;
+    }
+    const created: CreationTemplate = {
+      id: input.id || createId('tpl'),
+      name: input.name,
+      contentType: input.contentType || 'article_illustrated',
+      badge: input.badge || '自定义模板',
+      description: input.description || '',
+      writingPrompt: input.writingPrompt || '',
+      visualPrompt: input.visualPrompt || '',
+      negativePrompt: input.negativePrompt || 'text, watermark, blurry, lowres',
+      aspectRatio: input.aspectRatio || '16:9',
+      coverAspectRatio: input.coverAspectRatio || '21:9',
+      defaultThemeId: input.defaultThemeId || 'anime-coral',
+      defaultPlatform: input.defaultPlatform || 'wechat',
+      recommendedImageCount: input.recommendedImageCount ?? 3,
+      referenceImageData:
+        input.referenceImageData ||
+        makeSvgRefCard(input.name.slice(0, 10), input.badge || '自定义参考', '#E0E7FF', '#F3E8FF', '#6366F1'),
+      referenceImageFile: input.referenceImageFile,
+      createdAt: ts,
+    };
+    db.templates.unshift(created);
+    this.writeDb(db);
+    return created;
+  }
+
+  public deleteTemplate(id: string): boolean {
+    const db = this.readDb();
+    const before = db.templates.length;
+    db.templates = db.templates.filter((t) => t.id !== id);
+    if (db.templates.length === before) return false;
+    this.writeDb(db);
+    return true;
   }
 
   public upsertAccount(input: Partial<WeChatAccount> & { name: string }): WeChatAccount {
@@ -362,7 +632,8 @@ export class StudioStorage {
     const created: WeChatAccount = {
       id: input.id || createId('acc'),
       name: input.name,
-      mode: input.mode || 'direct_api',
+      platform: input.platform || 'wechat',
+      mode: input.mode || (input.platform === 'wechat' ? 'direct_api' : 'browser_bridge'),
       appId: input.appId,
       appSecret: input.appSecret,
       authorDefault: input.authorDefault || input.name,
@@ -480,11 +751,16 @@ export class StudioStorage {
     const defaultAccount = db.accounts[0];
     const created: Article = {
       id: input.id || createId('art'),
-      title: input.title || '未命名公众号文章',
-      author: input.author || defaultAccount?.authorDefault || 'WeChat Studio',
+      title: input.title || '未命名作品',
+      author: input.author || defaultAccount?.authorDefault || 'Media Studio',
       digest: input.digest || '',
       markdown: input.markdown || '',
       topic: input.topic,
+      contentType: input.contentType || 'article_illustrated',
+      templateId: input.templateId || db.templates[0]?.id,
+      platform: input.platform || defaultAccount?.platform || 'wechat',
+      tags: input.tags || [],
+      novelMeta: input.novelMeta,
       accountId: input.accountId || defaultAccount?.id,
       themeId: input.themeId || defaultAccount?.defaultThemeId || 'anime-coral',
       styleId: input.styleId || defaultAccount?.defaultStyleId || db.stylePresets[0]?.id,
@@ -529,7 +805,7 @@ export class StudioStorage {
     } else {
       const newSlot: ArticleImageSlot = {
         slotIndex,
-        label: meta?.label || (slotIndex === 0 ? '封面图 (2.35:1)' : `插图 ${slotIndex}`),
+        label: meta?.label || (slotIndex === 0 ? '封面图' : `插图 ${slotIndex}`),
         caption: meta?.caption || '',
         prompt: meta?.prompt || '',
         localFile,
@@ -546,17 +822,6 @@ export class StudioStorage {
     db.articles[idx] = article;
     this.writeDb(db);
     return article;
-  }
-
-  public setOnboarding(completed: boolean, preferredMode?: WeChatAccount['mode']): StudioDatabase['onboarding'] {
-    const db = this.readDb();
-    db.onboarding = {
-      completed,
-      completedAt: completed ? nowIso() : undefined,
-      preferredMode: preferredMode ?? db.onboarding?.preferredMode,
-    };
-    this.writeDb(db);
-    return db.onboarding;
   }
 
   public deleteArticle(id: string): boolean {

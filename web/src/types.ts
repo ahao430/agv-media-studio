@@ -1,8 +1,21 @@
+export type PlatformType = 'wechat' | 'xiaohongshu' | 'douyin' | 'bilibili' | 'zhihu' | 'generic';
+
 export type AccountMode = 'manual' | 'direct_api' | 'browser_bridge' | 'third_party';
+
+export type ContentType =
+  | 'article_illustrated'
+  | 'comic'
+  | 'novel'
+  | 'article'
+  | 'xiaohongshu'
+  | 'video_script';
+
+export type UiThemeMode = 'auto' | 'light' | 'dark';
 
 export interface ClientAccount {
   id: string;
   name: string;
+  platform: PlatformType;
   mode: AccountMode;
   appId?: string;
   hasSecret?: boolean;
@@ -17,6 +30,23 @@ export interface ClientAccount {
   lastTestOk?: boolean;
   lastTestMessage?: string;
   updatedAt: string;
+}
+
+export interface CreationTemplate {
+  id: string;
+  name: string;
+  contentType: ContentType;
+  badge: string;
+  description: string;
+  writingPrompt: string;
+  visualPrompt: string;
+  negativePrompt: string;
+  aspectRatio: string;
+  coverAspectRatio: string;
+  defaultThemeId: string;
+  defaultPlatform: PlatformType;
+  recommendedImageCount: number;
+  referencePreview: string | null;
 }
 
 export interface StylePreset {
@@ -65,6 +95,14 @@ export interface ArticleImageSlot {
   updatedAt?: string;
 }
 
+export interface NovelMeta {
+  seriesTitle: string;
+  chapterNumber: number;
+  chapterTitle: string;
+  worldBible?: string;
+  previousSummary?: string;
+}
+
 export interface Article {
   id: string;
   title: string;
@@ -72,6 +110,11 @@ export interface Article {
   digest: string;
   markdown: string;
   topic?: string;
+  contentType: ContentType;
+  templateId?: string;
+  platform: PlatformType;
+  tags?: string[];
+  novelMeta?: NovelMeta;
   accountId?: string;
   themeId: string;
   styleId?: string;
@@ -91,6 +134,11 @@ export interface ArticleSummary {
   title: string;
   author: string;
   digest: string;
+  contentType: ContentType;
+  templateId?: string;
+  platform: PlatformType;
+  tags?: string[];
+  novelMeta?: NovelMeta;
   status: Article['status'];
   themeId: string;
   accountId?: string;
@@ -116,11 +164,17 @@ export interface OnboardingState {
   preferredMode?: AccountMode;
 }
 
+export interface UserPreferences {
+  uiTheme: UiThemeMode;
+}
+
 export interface BootstrapPayload {
   dataDir: string;
   onboarding?: OnboardingState;
+  preferences?: UserPreferences;
   themes: WeChatTheme[];
   accounts: ClientAccount[];
+  templates: CreationTemplate[];
   stylePresets: StylePreset[];
   characterCards: CharacterCard[];
   articles: ArticleSummary[];

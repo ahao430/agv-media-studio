@@ -16,7 +16,7 @@ import {
   publishWeChatDraft,
   testWeChatConnection,
 } from './wechat.js';
-import type { Article, ArticleImageSlot, WeChatAccount } from './types.js';
+import type { Article, ArticleImageSlot, CreationTemplate, UiThemeMode, WeChatAccount } from './types.js';
 
 const APP_URI = 'ui://wechat-studio/app.html';
 const __filename = fileURLToPath(import.meta.url);
@@ -79,6 +79,17 @@ function enrichArticleForClient(article: Article) {
   };
 }
 
+function enrichTemplateForClient(tpl: CreationTemplate) {
+  const refPreview =
+    (tpl.referenceImageFile && storage.readImageAsDataUrl(tpl.referenceImageFile)) ||
+    tpl.referenceImageData ||
+    null;
+  return {
+    ...tpl,
+    referencePreview: refPreview,
+  };
+}
+
 function buildBootstrapPayload(preferredArticleId?: string) {
   const db = storage.readDb();
   const activeArticle =
@@ -89,8 +100,10 @@ function buildBootstrapPayload(preferredArticleId?: string) {
   return {
     dataDir: storage.dataDir,
     onboarding: db.onboarding ?? { completed: false },
+    preferences: db.preferences ?? { uiTheme: 'auto' },
     themes: WECHAT_THEMES,
     accounts: db.accounts.map(sanitizeAccountForClient),
+    templates: db.templates.map(enrichTemplateForClient),
     stylePresets: db.stylePresets,
     characterCards: db.characterCards,
     articles: db.articles.map((a) => ({
@@ -98,6 +111,11 @@ function buildBootstrapPayload(preferredArticleId?: string) {
       title: a.title,
       author: a.author,
       digest: a.digest,
+      contentType: a.contentType || 'article_illustrated',
+      templateId: a.templateId,
+      platform: a.platform || 'wechat',
+      tags: a.tags || [],
+      novelMeta: a.novelMeta,
       status: a.status,
       themeId: a.themeId,
       accountId: a.accountId,
@@ -167,34 +185,35 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
 const MODEL_TOOLS = [
   {
     name: 'open_wechat_studio',
-    title: 'WeChat Studio',
+    title: 'Media Studio',
     description:
-      'Open or refresh the WeChat Studio side-pane workbench UI. All arguments are optional.',
+      'Open or refresh the Media Studio multi-platform workbench UI (WeChat, Xiaohongshu, Novel, Comic, Video Script). All arguments are optional.',
     inputSchema: {
       type: 'object',
       properties: {
-        articleId: { type: 'string', description: 'Optional article ID to focus in the workbench' },
+        articleId: { type: 'string', description: 'Optional work/article ID to focus in the workbench' },
       },
     },
     _meta: {
       ui: { resourceUri: APP_URI },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: 'WeChat Studio', hideFloatingComposer: true },
-          { type: 'global', title: 'WeChat Studio' },
+          { type: 'aux_pane', title: 'Media Studio', hideFloatingComposer: true },
+          { type: 'global', title: 'Media Studio' },
         ],
       },
     },
   },
   {
     name: 'get_studio_context',
-    title: 'Get WeChat Studio Context',
+    title: 'Get Media Studio Context',
     description:
-      'Fetch selected style preset, character card appearance anchor, account info, and article draft for AI generation or browser publishing.',
+      'Fetch selected template (writing & visual prompts + reference image path), style preset, character card, target channel, and article/novel draft.',
     inputSchema: {
       type: 'object',
       properties: {
         articleId: { type: 'string' },
+        templateId: { type: 'string' },
         styleId: { type: 'string' },
         characterId: { type: 'string' },
         includeExportHtml: { type: 'boolean' },
@@ -203,18 +222,38 @@ const MODEL_TOOLS = [
   },
   {
     name: 'save_generated_article',
-    title: 'Save Generated Article',
+    title: 'Save Generated Work',
     description:
-      'Save an AI-generated WeChat article (markdown with [[IMAGE_N: caption]] slots) and its anime illustration prompts to WeChat Studio.',
+      'Save an AI-generated article, comic, novel chapter, Xiaohongshu note, or video script (with optional [[IMAGE_N: caption]] slots) to Media Studio.',
     inputSchema: {
       type: 'object',
       required: ['title', 'markdown'],
       properties: {
-        articleId: { type: 'string', description: 'Optional existing article ID to update' },
+        articleId: { type: 'string', description: 'Optional existing work ID to update' },
         title: { type: 'string' },
         author: { type: 'string' },
         digest: { type: 'string' },
         topic: { type: 'string' },
+        contentType: {
+          type: 'string',
+          enum: ['article_illustrated', 'comic', 'novel', 'article', 'xiaohongshu', 'video_script'],
+        },
+        templateId: { type: 'string' },
+        platform: {
+          type: 'string',
+          enum: ['wechat', 'xiaohongshu', 'douyin', 'bilibili', 'zhihu', 'generic'],
+        },
+        tags: { type: 'array', items: { type: 'string' } },
+        novelMeta: {
+          type: 'object',
+          properties: {
+            seriesTitle: { type: 'string' },
+            chapterNumber: { type: 'number' },
+            chapterTitle: { type: 'string' },
+            worldBible: { type: 'string' },
+            previousSummary: { type: 'string' },
+          },
+        },
         markdown: { type: 'string' },
         themeId: { type: 'string' },
         styleId: { type: 'string' },
@@ -226,7 +265,7 @@ const MODEL_TOOLS = [
         },
         imageSlots: {
           type: 'array',
-          description: 'Slot 0 is cover (2.35:1); slots 1..N match [[IMAGE_N]] markers in markdown',
+          description: 'Slot 0 is cover; slots 1..N match [[IMAGE_N]] markers in markdown',
           items: {
             type: 'object',
             required: ['slotIndex', 'prompt'],
@@ -454,6 +493,52 @@ const APP_ONLY_TOOLS = [
     _meta: APP_ONLY_META,
   },
   {
+    name: 'app_set_preferences',
+    description: 'Save UI preferences such as light/dark theme mode',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        uiTheme: { type: 'string', enum: ['auto', 'light', 'dark'] },
+      },
+    },
+    _meta: APP_ONLY_META,
+  },
+  {
+    name: 'app_save_template',
+    description: 'Create or update a creation template with prompts and reference image',
+    inputSchema: {
+      type: 'object',
+      required: ['name'],
+      properties: {
+        id: { type: 'string' },
+        name: { type: 'string' },
+        contentType: { type: 'string' },
+        badge: { type: 'string' },
+        description: { type: 'string' },
+        writingPrompt: { type: 'string' },
+        visualPrompt: { type: 'string' },
+        negativePrompt: { type: 'string' },
+        aspectRatio: { type: 'string' },
+        coverAspectRatio: { type: 'string' },
+        defaultThemeId: { type: 'string' },
+        defaultPlatform: { type: 'string' },
+        recommendedImageCount: { type: 'number' },
+        referenceImageDataUrl: { type: 'string' },
+      },
+    },
+    _meta: APP_ONLY_META,
+  },
+  {
+    name: 'app_delete_template',
+    description: 'Delete a creation template',
+    inputSchema: {
+      type: 'object',
+      required: ['templateId'],
+      properties: { templateId: { type: 'string' } },
+    },
+    _meta: APP_ONLY_META,
+  },
+  {
     name: 'app_complete_onboarding',
     description: 'Mark interactive onboarding completed or reset it',
     inputSchema: {
@@ -525,11 +610,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case 'get_studio_context': {
         const db = storage.readDb();
         const articleId = typeof args.articleId === 'string' ? args.articleId : undefined;
+        const templateId = typeof args.templateId === 'string' ? args.templateId : undefined;
         const styleId = typeof args.styleId === 'string' ? args.styleId : undefined;
         const characterId = typeof args.characterId === 'string' ? args.characterId : undefined;
         const includeExportHtml = Boolean(args.includeExportHtml);
 
         const article = articleId ? db.articles.find((a) => a.id === articleId) : db.articles[0];
+        const template =
+          (templateId && db.templates.find((t) => t.id === templateId)) ||
+          (article?.templateId && db.templates.find((t) => t.id === article.templateId)) ||
+          db.templates[0];
         const style =
           (styleId && db.stylePresets.find((s) => s.id === styleId)) ||
           (article?.styleId && db.stylePresets.find((s) => s.id === article.styleId)) ||
@@ -543,10 +633,32 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           db.accounts[0];
 
         const payload: Record<string, unknown> = {
+          template: template
+            ? {
+                id: template.id,
+                name: template.name,
+                contentType: template.contentType,
+                writingPrompt: template.writingPrompt,
+                visualPrompt: template.visualPrompt,
+                negativePrompt: template.negativePrompt,
+                aspectRatio: template.aspectRatio,
+                coverAspectRatio: template.coverAspectRatio,
+                recommendedImageCount: template.recommendedImageCount,
+                referenceImagePath: template.referenceImageFile
+                  ? storage.getMediaPath(template.referenceImageFile)
+                  : undefined,
+              }
+            : null,
           stylePreset: style ?? null,
           characterCard: character ?? null,
           account: account
-            ? { id: account.id, name: account.name, mode: account.mode, authorDefault: account.authorDefault }
+            ? {
+                id: account.id,
+                name: account.name,
+                platform: account.platform,
+                mode: account.mode,
+                authorDefault: account.authorDefault,
+              }
             : null,
           article: article
             ? {
@@ -554,6 +666,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 title: article.title,
                 author: article.author,
                 digest: article.digest,
+                contentType: article.contentType,
+                platform: article.platform,
+                tags: article.tags,
+                novelMeta: article.novelMeta,
                 status: article.status,
                 themeId: article.themeId,
                 markdown: article.markdown,
@@ -579,7 +695,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'save_generated_article': {
-        const title = String(args.title || '未命名公众号文章');
+        const title = String(args.title || '未命名作品');
         const markdown = String(args.markdown || '');
         const rawSlots = Array.isArray(args.imageSlots)
           ? (args.imageSlots as Array<Record<string, unknown>>)
@@ -596,7 +712,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           const prev = existing?.images.find((p) => p.slotIndex === slotIndex);
           return {
             slotIndex,
-            label: String(s.label || (slotIndex === 0 ? '封面图 (2.35:1)' : `插图 ${slotIndex}`)),
+            label: String(s.label || (slotIndex === 0 ? '封面图' : `插图 ${slotIndex}`)),
             caption: String(s.caption || ''),
             prompt: String(s.prompt || ''),
             localFile: prev?.localFile,
@@ -611,6 +727,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           author: typeof args.author === 'string' ? args.author : existing?.author,
           digest: typeof args.digest === 'string' ? args.digest : existing?.digest,
           topic: typeof args.topic === 'string' ? args.topic : existing?.topic,
+          contentType:
+            typeof args.contentType === 'string'
+              ? (args.contentType as Article['contentType'])
+              : existing?.contentType,
+          templateId: typeof args.templateId === 'string' ? args.templateId : existing?.templateId,
+          platform:
+            typeof args.platform === 'string'
+              ? (args.platform as Article['platform'])
+              : existing?.platform,
+          tags: Array.isArray(args.tags) ? (args.tags as string[]) : existing?.tags,
+          novelMeta:
+            args.novelMeta && typeof args.novelMeta === 'object'
+              ? (args.novelMeta as Article['novelMeta'])
+              : existing?.novelMeta,
           markdown,
           themeId: typeof args.themeId === 'string' ? args.themeId : existing?.themeId,
           styleId: typeof args.styleId === 'string' ? args.styleId : existing?.styleId,
@@ -626,7 +756,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         });
 
         return okResult(
-          `Saved article "${saved.title}" (articleId=${saved.id}) with ${saved.images.length} image slot(s). Next: generate images for pending slots and call attach_article_image.`,
+          `Saved work "${saved.title}" (articleId=${saved.id}, type=${saved.contentType}) with ${saved.images.length} image slot(s).`,
           {
             articleId: saved.id,
             title: saved.title,
@@ -741,8 +871,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           'utf-8',
         );
 
+        const plainNoteBody = (article.markdown || '')
+          .replace(/\[\[IMAGE_\d+[^\]]*\]\]/g, '')
+          .replace(/^#{1,3}\s+/gm, '✨ ')
+          .replace(/\*\*([^*]+)\*\*/g, '$1')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+        const tagsLine = (article.tags || [])
+          .filter(Boolean)
+          .map((t) => (t.startsWith('#') ? t : `#${t}`))
+          .join(' ');
+        const xhsText = `${article.title}\n\n${plainNoteBody}${tagsLine ? `\n\n${tagsLine}` : ''}`;
+
         return okResult('exported', {
           copyHtml,
+          xhsText,
           exportFolder,
           htmlFilePath: path.join(exportFolder, 'article.html'),
         });
@@ -845,6 +988,38 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           character: saved,
           bootstrap: buildBootstrapPayload(),
         });
+      }
+
+      case 'app_set_preferences': {
+        const uiTheme =
+          args.uiTheme === 'light' || args.uiTheme === 'dark' || args.uiTheme === 'auto'
+            ? (args.uiTheme as UiThemeMode)
+            : 'auto';
+        const preferences = storage.setUiTheme(uiTheme);
+        return okResult('preferences saved', {
+          preferences,
+          bootstrap: buildBootstrapPayload(),
+        });
+      }
+
+      case 'app_save_template': {
+        let referenceImageFile: string | undefined;
+        if (typeof args.referenceImageDataUrl === 'string' && args.referenceImageDataUrl.startsWith('data:image/')) {
+          referenceImageFile = storage.saveImageFromDataUrl(args.referenceImageDataUrl, 'tpl_ref');
+        }
+        const saved = storage.upsertTemplate({
+          ...(args as Partial<CreationTemplate> & { name: string }),
+          ...(referenceImageFile ? { referenceImageFile } : {}),
+        });
+        return okResult('template saved', {
+          template: enrichTemplateForClient(saved),
+          bootstrap: buildBootstrapPayload(),
+        });
+      }
+
+      case 'app_delete_template': {
+        storage.deleteTemplate(String(args.templateId || ''));
+        return okResult('template deleted', buildBootstrapPayload() as unknown as Record<string, unknown>);
       }
 
       case 'app_complete_onboarding': {

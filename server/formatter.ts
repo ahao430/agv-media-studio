@@ -220,8 +220,9 @@ export function compileWeChatHtml(article: Article, options: FormatOptions): str
       paraLines.push(lines[i].trim());
       i++;
     }
+    const isNovel = article.contentType === 'novel';
     blocks.push(
-      `<p style="margin:14px 0;font-size:15.5px;line-height:1.8;color:${theme.textColor};letter-spacing:0.4px;text-align:justify;">${renderInlineMarkdown(paraLines.join(''), theme)}</p>`,
+      `<p style="margin:${isNovel ? '12px 0' : '14px 0'};font-size:15.5px;line-height:${isNovel ? '1.95' : '1.8'};color:${theme.textColor};letter-spacing:0.4px;text-align:justify;${isNovel ? 'text-indent:2em;' : ''}">${renderInlineMarkdown(paraLines.join(''), theme)}</p>`,
     );
   }
 

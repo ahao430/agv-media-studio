@@ -9,9 +9,12 @@ import {
   CheckCircle2,
   Copy,
   FilePlus2,
+  FileText,
   Globe,
   HelpCircle,
   Image as ImageIcon,
+  Layers,
+  Moon,
   Palette,
   Plus,
   RefreshCw,
@@ -19,12 +22,11 @@ import {
   Settings,
   Smartphone,
   Sparkles,
+  Sun,
   Trash2,
   Upload,
   Wand2,
 } from 'lucide-react';
-import { OnboardingModal } from './components/OnboardingModal';
-import { GuideModal } from './components/GuideModal';
 import type {
   AccountMode,
   ActiveArticlePayload,
@@ -32,25 +34,49 @@ import type {
   BootstrapPayload,
   CharacterCard,
   ClientAccount,
-  StylePreset,
+  ContentType,
+  CreationTemplate,
+  PlatformType,
+  UiThemeMode,
 } from './types';
+import { OnboardingModal } from './components/OnboardingModal';
+import { GuideModal } from './components/GuideModal';
 
-type TabKey = 'studio' | 'articles' | 'assets' | 'accounts';
+type TabKey = 'studio' | 'articles' | 'templates' | 'channels';
+type ComposerSubTab = 'create' | 'editor' | 'media';
 
-const STATUS_LABELS: Record<Article['status'], string> = {
-  draft: '草稿',
-  generating: 'AI 生成中',
-  ready: '待发布',
-  synced: '已同步草稿箱',
-  published: '已发布',
-  failed: '失败',
+const CONTENT_TYPES: Array<{ id: ContentType; label: string; sub: string }> = [
+  { id: 'article_illustrated', label: '图文配插画', sub: '公众号 / 科普' },
+  { id: 'comic', label: '多格漫画', sub: '角色连载分镜' },
+  { id: 'novel', label: '小说创作', sub: '章节 + 续写' },
+  { id: 'xiaohongshu', label: '小红书笔记', sub: '3:4 爆款图文' },
+  { id: 'video_script', label: '短视频脚本', sub: '分镜 + 关键帧' },
+  { id: 'article', label: '纯文字长文', sub: '深度专栏文章' },
+];
+
+const PLATFORM_LABELS: Record<PlatformType, string> = {
+  wechat: '微信公众号',
+  xiaohongshu: '小红书',
+  douyin: '抖音 / 视频号',
+  bilibili: 'B站专栏/视频',
+  zhihu: '知乎',
+  generic: '通用媒体',
 };
 
 const MODE_LABELS: Record<AccountMode, string> = {
   manual: '免配置（一键复制）',
   direct_api: 'API 直连（全自动）',
-  browser_bridge: '浏览器桥接（免认证）',
+  browser_bridge: '浏览器桥接',
   third_party: '开放平台扫码（预留）',
+};
+
+const STATUS_LABELS: Record<Article['status'], string> = {
+  draft: '草稿',
+  generating: 'AI 生成中',
+  ready: '待发布',
+  synced: '已同步草稿',
+  published: '已发布',
+  failed: '失败',
 };
 
 async function copyRichHtml(html: string, plainText: string): Promise<boolean> {
@@ -67,13 +93,11 @@ async function copyRichHtml(html: string, plainText: string): Promise<boolean> {
   } catch {
     // Fallback below
   }
-
   try {
     const holder = document.createElement('div');
     holder.contentEditable = 'true';
     holder.style.position = 'fixed';
     holder.style.left = '-9999px';
-    holder.style.top = '0';
     holder.innerHTML = html;
     document.body.appendChild(holder);
     const range = document.createRange();
@@ -90,33 +114,59 @@ async function copyRichHtml(html: string, plainText: string): Promise<boolean> {
   }
 }
 
+async function copyPlainText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
 export function AppWorkbench() {
   const appRef = useRef<App | null>(null);
   const [connected, setConnected] = useState(false);
   const [canMessage, setCanMessage] = useState(false);
+  const [hostTheme, setHostTheme] = useState<'light' | 'dark'>('light');
+  const [uiTheme, setUiTheme] = useState<UiThemeMode>('auto');
+
   const [tab, setTab] = useState<TabKey>('studio');
-  const [studioPane, setStudioPane] = useState<'left' | 'center' | 'right'>('center');
+  const [composerTab, setComposerTab] = useState<ComposerSubTab>('create');
+  const [mobilePane, setMobilePane] = useState<'composer' | 'preview'>('composer');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+
   const [boot, setBoot] = useState<BootstrapPayload | null>(null);
   const [active, setActive] = useState<ActiveArticlePayload | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
 
-  // AI generation form state
+  // Composer state
   const [topic, setTopic] = useState('');
-  const [audience, setAudience] = useState('年轻科技与效率爱好者，轻松易读、有干货');
   const [imageCount, setImageCount] = useState(3);
   const [useBgSession, setUseBgSession] = useState(true);
 
-  // Article list filter
+  // Works list filters
   const [searchText, setSearchText] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
 
-  // Account editor form
+  // Editors for Channels, Templates, Characters
   const [editingAccount, setEditingAccount] = useState<{
     id?: string;
     name: string;
+    platform: PlatformType;
     mode: AccountMode;
     appId: string;
     appSecret: string;
@@ -124,8 +174,10 @@ export function AppWorkbench() {
     notes: string;
   } | null>(null);
 
-  // Asset editor forms
-  const [editingStyle, setEditingStyle] = useState<Partial<StylePreset> | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState<
+    (Partial<CreationTemplate> & { referenceImageDataUrl?: string }) | null
+  >(null);
+
   const [editingChar, setEditingChar] = useState<Partial<CharacterCard> | null>(null);
 
   const showToast = useCallback((text: string, isError = false) => {
@@ -162,6 +214,9 @@ export function AppWorkbench() {
       );
       setBoot(data);
       setActive(data.active);
+      if (data.preferences?.uiTheme) {
+        setUiTheme(data.preferences.uiTheme);
+      }
       if (data.onboarding && !data.onboarding.completed) {
         setShowOnboarding(true);
       }
@@ -170,11 +225,14 @@ export function AppWorkbench() {
   );
 
   useEffect(() => {
-    const app = new App({ name: 'WeChat Studio', version: '0.1.0' }, {});
+    const app = new App({ name: 'Media Studio', version: '0.2.0' }, {});
     appRef.current = app;
 
     app.onhostcontextchanged = (ctx) => {
-      if (ctx.theme) applyDocumentTheme(ctx.theme);
+      if (ctx.theme) {
+        setHostTheme(ctx.theme === 'dark' ? 'dark' : 'light');
+        applyDocumentTheme(ctx.theme);
+      }
       if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
     };
 
@@ -189,7 +247,10 @@ export function AppWorkbench() {
         await app.connect();
         if (cancelled) return;
         const ctx = app.getHostContext();
-        if (ctx?.theme) applyDocumentTheme(ctx.theme);
+        if (ctx?.theme) {
+          setHostTheme(ctx.theme === 'dark' ? 'dark' : 'light');
+          applyDocumentTheme(ctx.theme);
+        }
         if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
         const caps = app.getHostCapabilities() as Record<string, unknown> | undefined;
         setCanMessage(Boolean(caps?.message));
@@ -207,7 +268,40 @@ export function AppWorkbench() {
     };
   }, [refreshBootstrap, showToast]);
 
+  const effectiveTheme: 'light' | 'dark' = uiTheme === 'auto' ? hostTheme : uiTheme;
+
+  const handleToggleTheme = async () => {
+    const next: UiThemeMode = effectiveTheme === 'dark' ? 'light' : 'dark';
+    setUiTheme(next);
+    try {
+      await callTool('app_set_preferences', { uiTheme: next });
+    } catch {
+      // ignore
+    }
+  };
+
   const currentArticle = active?.article ?? null;
+
+  const activeAccount = useMemo(() => {
+    if (!boot) return null;
+    return boot.accounts.find((a) => a.id === currentArticle?.accountId) ?? boot.accounts[0] ?? null;
+  }, [boot, currentArticle]);
+
+  const activeTemplate = useMemo(() => {
+    if (!boot || !currentArticle) return null;
+    return (
+      boot.templates.find((t) => t.id === currentArticle.templateId) ??
+      boot.templates.find((t) => t.contentType === currentArticle.contentType) ??
+      boot.templates[0] ??
+      null
+    );
+  }, [boot, currentArticle]);
+
+  const matchingTemplates = useMemo(() => {
+    if (!boot || !currentArticle) return [];
+    const exact = boot.templates.filter((t) => t.contentType === currentArticle.contentType);
+    return exact.length > 0 ? exact : boot.templates;
+  }, [boot, currentArticle]);
 
   const articleStats = useMemo(() => {
     const md = currentArticle?.markdown || '';
@@ -221,11 +315,6 @@ export function AppWorkbench() {
     const totalImgs = (currentArticle?.images || []).length;
     return { chars, readMinutes, readyImgs, totalImgs };
   }, [currentArticle]);
-
-  const activeAccount = useMemo(() => {
-    if (!boot) return null;
-    return boot.accounts.find((a) => a.id === currentArticle?.accountId) ?? boot.accounts[0] ?? null;
-  }, [boot, currentArticle]);
 
   const saveArticlePatch = useCallback(
     async (patch: Partial<Article>, silent = false) => {
@@ -242,7 +331,7 @@ export function AppWorkbench() {
           coverPreview: res.coverPreview,
         });
         if (res.bootstrap) setBoot(res.bootstrap);
-        if (!silent) showToast('已保存并刷新预览');
+        if (!silent) showToast('已保存并更新预览');
       } catch (err) {
         showToast(err instanceof Error ? err.message : '保存失败', true);
       }
@@ -250,64 +339,6 @@ export function AppWorkbench() {
     [callTool, currentArticle, showToast],
   );
 
-  const handleCompleteOnboarding = useCallback(
-    async (options: {
-      preferredMode: AccountMode;
-      quickAccount?: { name: string; mode: AccountMode; appId?: string; appSecret?: string };
-      starterTopic?: string;
-    }) => {
-      try {
-        if (options.quickAccount) {
-          const accRes = await callTool<{ account: ClientAccount; bootstrap: BootstrapPayload }>(
-            'app_save_account',
-            {
-              ...options.quickAccount,
-              authorDefault: options.quickAccount.name,
-            },
-          );
-          setBoot(accRes.bootstrap);
-          if (currentArticle) {
-            await saveArticlePatch({ accountId: accRes.account.id }, true);
-          }
-        }
-        const res = await callTool<{ bootstrap: BootstrapPayload }>('app_complete_onboarding', {
-          completed: true,
-          preferredMode: options.preferredMode,
-        });
-        if (res.bootstrap) setBoot(res.bootstrap);
-        if (options.starterTopic) {
-          setTopic(options.starterTopic);
-          setStudioPane('left');
-          showToast('已填入示例选题！点击左侧「一键 AI 生成文章 + 动漫插画」即可体验。');
-        } else {
-          showToast('已完成新手引导，随时可点击右上角「使用教程」查看手册。');
-        }
-        setShowOnboarding(false);
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : '保存引导状态失败', true);
-      }
-    },
-    [callTool, currentArticle, saveArticlePatch, showToast],
-  );
-
-  const handleAddImageSlot = useCallback(async () => {
-    if (!currentArticle) return;
-    const maxIndex = currentArticle.images.reduce((m, s) => Math.max(m, s.slotIndex), 0);
-    const nextIdx = maxIndex + 1;
-    const nextImages = [
-      ...currentArticle.images,
-      {
-        slotIndex: nextIdx,
-        label: `插图 ${nextIdx}`,
-        caption: `第 ${nextIdx} 张动漫配图`,
-        prompt: '',
-      },
-    ];
-    const nextMarkdown = `${currentArticle.markdown.trimEnd()}\n\n[[IMAGE_${nextIdx}: 第 ${nextIdx} 张动漫配图]]\n`;
-    await saveArticlePatch({ images: nextImages, markdown: nextMarkdown }, false);
-  }, [currentArticle, saveArticlePatch]);
-
-  // Debounced auto-save for markdown & metadata edits
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const updateArticleLocalAndSave = useCallback(
     (patch: Partial<Article>) => {
@@ -335,11 +366,55 @@ export function AppWorkbench() {
     [active, callTool],
   );
 
+  const handleSelectContentType = async (nextType: ContentType) => {
+    if (!currentArticle || !boot) return;
+    const firstTpl = boot.templates.find((t) => t.contentType === nextType);
+    const matchedAcc =
+      (firstTpl && boot.accounts.find((a) => a.platform === firstTpl.defaultPlatform)) || activeAccount;
+    if (firstTpl) {
+      setImageCount(firstTpl.recommendedImageCount);
+    }
+    const patch: Partial<Article> = {
+      contentType: nextType,
+      templateId: firstTpl?.id ?? currentArticle.templateId,
+      platform: firstTpl?.defaultPlatform ?? currentArticle.platform,
+      themeId: firstTpl?.defaultThemeId ?? currentArticle.themeId,
+      accountId: matchedAcc?.id ?? currentArticle.accountId,
+    };
+    if (nextType === 'novel' && !currentArticle.novelMeta) {
+      patch.novelMeta = {
+        seriesTitle: '未命名连载小说',
+        chapterNumber: 1,
+        chapterTitle: '第一章 初遇',
+        worldBible: '',
+        previousSummary: '',
+      };
+    }
+    await saveArticlePatch(patch, true);
+  };
+
+  const handleSelectTemplate = async (tpl: CreationTemplate) => {
+    if (!currentArticle || !boot) return;
+    setImageCount(tpl.recommendedImageCount);
+    const matchedAcc = boot.accounts.find((a) => a.platform === tpl.defaultPlatform);
+    await saveArticlePatch(
+      {
+        templateId: tpl.id,
+        contentType: tpl.contentType,
+        themeId: tpl.defaultThemeId,
+        platform: tpl.defaultPlatform,
+        accountId: matchedAcc?.id ?? currentArticle.accountId,
+      },
+      true,
+    );
+    showToast(`已套用模板「${tpl.name}」`);
+  };
+
   const dispatchToAntigravity = useCallback(
     async (promptText: string, successNotice: string) => {
       const app = appRef.current;
       if (!app || !canMessage) {
-        showToast('当前为全局视图，不支持直接唤起模型。请从右侧面板「+ → WeChat Studio」打开以使用 AI 生成。', true);
+        showToast('当前为左侧全局视图，请从右侧面板「+ → Media Studio」打开以直接唤起 AI。', true);
         return;
       }
       try {
@@ -363,56 +438,124 @@ export function AppWorkbench() {
   );
 
   const handleAiGenerateFull = async () => {
-    const finalTopic = topic.trim() || currentArticle?.topic || currentArticle?.title;
+    if (!currentArticle) return;
+    const finalTopic = topic.trim() || currentArticle.topic || currentArticle.title;
     if (!finalTopic) {
-      showToast('请先输入选题或主题', true);
+      showToast('请先输入创作主题或剧情梗概', true);
       return;
     }
-    const style = boot?.stylePresets.find((s) => s.id === currentArticle?.styleId) ?? boot?.stylePresets[0];
-    const character =
-      boot?.characterCards.find((c) => c.id === currentArticle?.characterId) ?? boot?.characterCards[0];
+    const typeInfo = CONTENT_TYPES.find((c) => c.id === currentArticle.contentType);
+    const character = boot?.characterCards.find((c) => c.id === currentArticle.characterId);
 
-    const prompt = [
-      `请使用 wechat-studio 技能为我创作一篇微信公众号图文并生成配套动漫插画：`,
-      `- 选题：${finalTopic}`,
-      `- 目标读者与调性：${audience}`,
-      `- 动漫风格模板：${style?.name || '日系治愈动漫'} (styleId=${style?.id || ''})`,
-      `- 主角设定卡：${character?.name || '无固定角色'} (characterId=${character?.id || ''})`,
-      `- 配图数量：1 张 2.35:1 封面图（slotIndex=0）+ ${imageCount} 张正文插图（slotIndex=1..${imageCount}）`,
-      `- 归属账号：${activeAccount?.id || ''}，主题皮肤：${currentArticle?.themeId || 'anime-coral'}`,
-      `请先调用 get_studio_context 获取完整风格与角色锚点，写出带 [[IMAGE_1: 图注]] 槽位的 Markdown 正文后调用 save_generated_article，再用 image-generator 并行生成全部插图并通过 attach_article_image 回填，最后调用 open_wechat_studio 刷新预览。`,
-    ].join('\n');
+    const lines = [
+      `请使用 wechat-studio 技能在 Media Studio 中完成以下全媒体创作：`,
+      `- 创作类型：${typeInfo?.label || currentArticle.contentType} (contentType="${currentArticle.contentType}")`,
+      `- 目标平台：${PLATFORM_LABELS[currentArticle.platform]} (platform="${currentArticle.platform}")`,
+      `- 选用模板：${activeTemplate?.name || '默认'} (templateId="${activeTemplate?.id || ''}")`,
+      `- 主题/剧情：${finalTopic}`,
+      character ? `- 主角设定卡：${character.name} (characterId="${character.id}")` : `- 主角设定卡：按题材自由发挥`,
+      `- 配图规划：${imageCount > 0 ? `1 张封面图（slotIndex=0）+ ${imageCount} 张正文/分镜配图（slotIndex=1..${imageCount}）` : '纯文字模式，无需正文配图（可仅生成 1 张封面或 0 张）'}`,
+    ];
+
+    if (currentArticle.contentType === 'novel' && currentArticle.novelMeta) {
+      lines.push(
+        `- 小说信息：书名《${currentArticle.novelMeta.seriesTitle}》第 ${currentArticle.novelMeta.chapterNumber} 章「${currentArticle.novelMeta.chapterTitle}」`,
+      );
+      if (currentArticle.novelMeta.worldBible) {
+        lines.push(`- 世界观与设定：${currentArticle.novelMeta.worldBible}`);
+      }
+      if (currentArticle.novelMeta.previousSummary) {
+        lines.push(`- 前情提要：${currentArticle.novelMeta.previousSummary}`);
+      }
+    }
+
+    lines.push(
+      `请先调用 get_studio_context(templateId="${activeTemplate?.id || ''}", characterId="${character?.id || ''}", articleId="${currentArticle.id}") 获取完整模板写作提示词、画风提示词与参考图路径；创作完成后调用 save_generated_article（附带 contentType、platform、tags/novelMeta 与 imageSlots），再按需用 image-generator 并行出图并通过 attach_article_image 回填，最后调用 open_wechat_studio 刷新预览。`,
+    );
 
     await dispatchToAntigravity(
-      prompt,
-      useBgSession
-        ? '已启动独立后台会话生成文章与动漫插画，完成后可点右上角刷新或自动回填！'
-        : '已发送到当前对话，Antigravity 正在创作文章与动漫插画！',
+      lines.join('\n'),
+      useBgSession ? '已启动独立后台会话创作，完成后会自动刷新预览！' : '已发送至当前对话，Antigravity 正在创作中！',
     );
+  };
+
+  const handleContinueNovelChapter = async () => {
+    if (!currentArticle) return;
+    const prevMeta = currentArticle.novelMeta || {
+      seriesTitle: currentArticle.title,
+      chapterNumber: 1,
+      chapterTitle: '第一章',
+      worldBible: '',
+      previousSummary: '',
+    };
+    const nextChapter = (prevMeta.chapterNumber || 1) + 1;
+
+    const created = await callTool<ActiveArticlePayload & { bootstrap: BootstrapPayload }>('app_save_article', {
+      title: `《${prevMeta.seriesTitle}》第 ${nextChapter} 章`,
+      author: currentArticle.author,
+      digest: `续写自第 ${prevMeta.chapterNumber} 章`,
+      contentType: 'novel',
+      templateId: currentArticle.templateId,
+      platform: currentArticle.platform,
+      accountId: currentArticle.accountId,
+      themeId: currentArticle.themeId || 'warm-paper',
+      characterId: currentArticle.characterId,
+      includeAiBadge: false,
+      status: 'generating',
+      novelMeta: {
+        seriesTitle: prevMeta.seriesTitle,
+        chapterNumber: nextChapter,
+        chapterTitle: `第 ${nextChapter} 章`,
+        worldBible: prevMeta.worldBible || '',
+        previousSummary: prevMeta.previousSummary || currentArticle.digest || '',
+      },
+      markdown: `正在续写《${prevMeta.seriesTitle}》第 ${nextChapter} 章...`,
+      images: [],
+    });
+    setActive({
+      article: created.article,
+      previewHtml: created.previewHtml,
+      imagePreviews: created.imagePreviews,
+      coverPreview: created.coverPreview,
+    });
+    if (created.bootstrap) setBoot(created.bootstrap);
+
+    const prompt = [
+      `请为小说《${prevMeta.seriesTitle}》续写第 ${nextChapter} 章（目标 articleId="${created.article.id}"，上一章 articleId="${currentArticle.id}"）：`,
+      `1. 先调用 get_studio_context(articleId="${currentArticle.id}") 读取上一章结尾、世界观与角色锚点；`,
+      `2. 顺畅承接剧情，创作约 2000 字的第 ${nextChapter} 章正文（含 1-2 个章节关键插画槽位 [[IMAGE_1: ...]]，并在末尾更新 novelMeta.previousSummary）；`,
+      `3. 调用 save_generated_article(articleId="${created.article.id}", contentType="novel", ...) 保存章节，生成插画并 attach_article_image，最后调用 open_wechat_studio(articleId="${created.article.id}") 刷新。`,
+    ].join('\n');
+
+    await dispatchToAntigravity(prompt, `已新建第 ${nextChapter} 章并派发 AI 续写！`);
   };
 
   const handleRegenerateSlot = async (slotIndex: number) => {
     if (!currentArticle) return;
     const slot = currentArticle.images.find((i) => i.slotIndex === slotIndex);
     const prompt = [
-      `请为 WeChat Studio 文章 articleId="${currentArticle.id}" 单独重绘第 ${slotIndex} 号图片（${slot?.label || (slotIndex === 0 ? '封面图' : `插图 ${slotIndex}`)}）：`,
-      `1. 先调用 get_studio_context(articleId="${currentArticle.id}") 获取画风模板与角色设定锚点；`,
-      `2. 结合原画面描述「${slot?.caption || slot?.prompt || currentArticle.title}」用 image-generator 重新生成一张更精致的动漫图（${slotIndex === 0 ? '宽幅 21:9 封面构图' : '16:9 正文插图'}）；`,
-      `3. 调用 attach_article_image(articleId="${currentArticle.id}", slotIndex=${slotIndex}, sourcePath=...) 替换该槽位，并调用 open_wechat_studio(articleId="${currentArticle.id}") 刷新。`,
+      `请为 Media Studio 作品 articleId="${currentArticle.id}" 单独重绘第 ${slotIndex} 号图片（${slot?.label || `图 ${slotIndex}`}）：`,
+      `1. 先调用 get_studio_context(articleId="${currentArticle.id}") 获取模板画风、参考图与角色锚点；`,
+      `2. 结合画面描述「${slot?.caption || slot?.prompt || currentArticle.title}」使用 image-generator 重新绘制（比例参考模板 ${activeTemplate?.aspectRatio || '16:9'}）；`,
+      `3. 调用 attach_article_image(articleId="${currentArticle.id}", slotIndex=${slotIndex}, sourcePath=...) 替换并刷新 open_wechat_studio。`,
     ].join('\n');
-
-    await dispatchToAntigravity(prompt, `已派发重绘「${slot?.label || `插图 ${slotIndex}`}」`);
+    await dispatchToAntigravity(prompt, `已派发重绘「${slot?.label || `图 ${slotIndex}`}」`);
   };
 
-  const handleBrowserBridgePublish = async () => {
+  const handleBrowserBridgePublish = async (platform: PlatformType) => {
     if (!currentArticle) return;
-    const prompt = [
-      `请使用浏览器桥接模式将 WeChat Studio 文章 articleId="${currentArticle.id}"（标题：「${currentArticle.title}」）自动填入微信公众号后台草稿箱：`,
-      `1. 先调用 get_studio_context(articleId="${currentArticle.id}", includeExportHtml=true) 获取标题、作者、摘要、微信内联 HTML 和本地封面/插图路径；`,
-      `2. 调用 browser 子智能体打开 https://mp.weixin.qq.com/（如未登录请暂停等我扫码），新建图文消息并填入标题、作者、摘要、正文与封面，最后「保存为草稿」（不要直接群发）。`,
-    ].join('\n');
+    const targetUrl =
+      platform === 'xiaohongshu'
+        ? 'https://creator.xiaohongshu.com/publish/publish'
+        : 'https://mp.weixin.qq.com/';
+    const platformName = PLATFORM_LABELS[platform];
 
-    await dispatchToAntigravity(prompt, '已派发浏览器桥接任务，请在浏览器窗格中配合扫码登录公众号后台。');
+    const prompt = [
+      `请使用浏览器桥接模式将 Media Studio 作品 articleId="${currentArticle.id}"（标题：「${currentArticle.title}」）自动填入【${platformName}】创作者后台草稿箱：`,
+      `1. 先调用 get_studio_context(articleId="${currentArticle.id}", includeExportHtml=true) 获取标题、正文、标签与本地封面/配图绝对路径；`,
+      `2. 调用 browser 子智能体打开 ${targetUrl}（如未登录请暂停等我扫码），新建图文/笔记并填入标题、正文、标签与配图，最后「存草稿」（不要直接发布）。`,
+    ].join('\n');
+    await dispatchToAntigravity(prompt, `已派发【${platformName}】浏览器桥接任务，请在浏览器中配合扫码登录。`);
   };
 
   const handleCopyWeChatHtml = async () => {
@@ -423,11 +566,31 @@ export function AppWorkbench() {
         articleId: currentArticle.id,
       });
       const ok = await copyRichHtml(res.copyHtml, currentArticle.markdown);
-      if (ok) {
-        showToast('已复制微信合规富文本！去公众号后台直接 Cmd+V / Ctrl+V 粘贴即可保留样式。');
-      } else {
-        showToast(`已导出到本地目录：${res.exportFolder}（可打开 article.html 复制）`);
-      }
+      showToast(
+        ok
+          ? '已复制微信合规富文本！去公众号后台 Cmd+V 即可保留全部排版样式。'
+          : `已导出本地图文包：${res.exportFolder}`,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '复制失败', true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleCopyXhsNote = async () => {
+    if (!currentArticle) return;
+    try {
+      setBusy('正在整理小红书笔记与标签...');
+      const res = await callTool<{ xhsText: string; exportFolder: string }>('app_export_article', {
+        articleId: currentArticle.id,
+      });
+      const ok = await copyPlainText(res.xhsText);
+      showToast(
+        ok
+          ? `已复制小红书正文+标签！配图已同步导出至 ${res.exportFolder}`
+          : `已导出本地目录：${res.exportFolder}`,
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : '复制失败', true);
     } finally {
@@ -438,9 +601,9 @@ export function AppWorkbench() {
   const handlePushWeChatDraft = async () => {
     if (!currentArticle) return;
     try {
-      setBusy('正在上传素材并推送微信草稿箱...');
+      setBusy('正在上传微信素材并推送草稿箱...');
       const res = await callTool<
-        ActiveArticlePayload & { mediaId: string; uploadedCount: number; bootstrap: BootstrapPayload }
+        ActiveArticlePayload & { uploadedCount: number; bootstrap: BootstrapPayload }
       >('app_push_wechat_draft', {
         articleId: currentArticle.id,
         accountId: activeAccount?.id,
@@ -466,10 +629,7 @@ export function AppWorkbench() {
       setBusy('正在提交微信发布...');
       const res = await callTool<ActiveArticlePayload & { bootstrap: BootstrapPayload }>(
         'app_publish_wechat_draft',
-        {
-          articleId: currentArticle.id,
-          accountId: activeAccount?.id,
-        },
+        { articleId: currentArticle.id, accountId: activeAccount?.id },
       );
       setActive({
         article: res.article,
@@ -486,26 +646,42 @@ export function AppWorkbench() {
     }
   };
 
-  const handleCreateBlankArticle = async () => {
+  const handleCreateNewWork = async (contentType: ContentType = 'article_illustrated') => {
     try {
-      const res = await callTool<ActiveArticlePayload & { bootstrap: BootstrapPayload }>(
-        'app_save_article',
-        {
-          title: '新公众号图文草稿',
-          author: activeAccount?.authorDefault || 'WeChat Studio',
-          digest: '',
-          markdown: '在这里输入你的 Markdown 正文，或使用左侧「一键 AI 生成」。\n\n[[IMAGE_1: 第一张动漫插图说明]]\n',
-          accountId: activeAccount?.id,
-          themeId: activeAccount?.defaultThemeId || 'anime-coral',
-          styleId: activeAccount?.defaultStyleId || boot?.stylePresets[0]?.id,
-          characterId: activeAccount?.defaultCharacterId || boot?.characterCards[0]?.id,
-          includeAiBadge: true,
-          images: [
-            { slotIndex: 0, label: '封面图 (2.35:1)', caption: '封面插画', prompt: '' },
-            { slotIndex: 1, label: '插图 1', caption: '第一张动漫插图说明', prompt: '' },
-          ],
-        },
-      );
+      const tpl = boot?.templates.find((t) => t.contentType === contentType) ?? boot?.templates[0];
+      const acc =
+        (tpl && boot?.accounts.find((a) => a.platform === tpl.defaultPlatform)) ?? activeAccount;
+      const res = await callTool<ActiveArticlePayload & { bootstrap: BootstrapPayload }>('app_save_article', {
+        title: contentType === 'novel' ? '《新连载小说》第 1 章' : '未命名新作品',
+        author: acc?.authorDefault || 'Media Studio',
+        digest: '',
+        contentType,
+        templateId: tpl?.id,
+        platform: tpl?.defaultPlatform || 'wechat',
+        accountId: acc?.id,
+        themeId: tpl?.defaultThemeId || 'anime-coral',
+        characterId: boot?.characterCards[0]?.id,
+        tags: contentType === 'xiaohongshu' ? ['AI创作', '灵感分享'] : [],
+        novelMeta:
+          contentType === 'novel'
+            ? {
+                seriesTitle: '新连载小说',
+                chapterNumber: 1,
+                chapterTitle: '第一章 序幕',
+                worldBible: '',
+                previousSummary: '',
+              }
+            : undefined,
+        includeAiBadge: contentType !== 'novel',
+        markdown: '在这里输入你的正文，或在左侧「AI 创作」输入主题一键生成。\n',
+        images:
+          (tpl?.recommendedImageCount ?? 1) > 0
+            ? [
+                { slotIndex: 0, label: '封面图', caption: '封面画面', prompt: '' },
+                { slotIndex: 1, label: '插图 1', caption: '第一张配图', prompt: '' },
+              ]
+            : [],
+      });
       setActive({
         article: res.article,
         previewHtml: res.previewHtml,
@@ -514,10 +690,23 @@ export function AppWorkbench() {
       });
       if (res.bootstrap) setBoot(res.bootstrap);
       setTab('studio');
-      showToast('已新建文章草稿');
+      setComposerTab('create');
+      showToast('已新建空白作品');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '新建失败', true);
     }
+  };
+
+  const handleAddImageSlot = async () => {
+    if (!currentArticle) return;
+    const maxIndex = currentArticle.images.reduce((m, s) => Math.max(m, s.slotIndex), 0);
+    const nextIdx = maxIndex + 1;
+    const nextImages = [
+      ...currentArticle.images,
+      { slotIndex: nextIdx, label: `插图 ${nextIdx}`, caption: `第 ${nextIdx} 张配图`, prompt: '' },
+    ];
+    const nextMarkdown = `${currentArticle.markdown.trimEnd()}\n\n[[IMAGE_${nextIdx}: 第 ${nextIdx} 张配图]]\n`;
+    await saveArticlePatch({ images: nextImages, markdown: nextMarkdown }, false);
   };
 
   const handleLocalImageUpload = (slotIndex: number, file: File) => {
@@ -529,11 +718,7 @@ export function AppWorkbench() {
         setBusy('正在保存本地图片...');
         const res = await callTool<ActiveArticlePayload & { bootstrap: BootstrapPayload }>(
           'app_upload_image_data',
-          {
-            articleId: currentArticle.id,
-            slotIndex,
-            dataUrl: reader.result,
-          },
+          { articleId: currentArticle.id, slotIndex, dataUrl: reader.result },
         );
         setActive({
           article: res.article,
@@ -552,48 +737,70 @@ export function AppWorkbench() {
     reader.readAsDataURL(file);
   };
 
-  const handleSelectArticle = async (articleId: string) => {
-    try {
-      const res = await callTool<ActiveArticlePayload>('app_get_article', { articleId });
-      setActive(res);
-      setTab('studio');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '加载文章失败', true);
-    }
-  };
+  const handleCompleteOnboarding = useCallback(
+    async (options: {
+      preferredMode: AccountMode;
+      quickAccount?: { name: string; mode: AccountMode; appId?: string; appSecret?: string };
+      starterTopic?: string;
+    }) => {
+      try {
+        if (options.quickAccount) {
+          const accRes = await callTool<{ account: ClientAccount; bootstrap: BootstrapPayload }>(
+            'app_save_account',
+            { ...options.quickAccount, platform: 'wechat', authorDefault: options.quickAccount.name },
+          );
+          setBoot(accRes.bootstrap);
+          if (currentArticle) {
+            await saveArticlePatch({ accountId: accRes.account.id }, true);
+          }
+        }
+        const res = await callTool<{ bootstrap: BootstrapPayload }>('app_complete_onboarding', {
+          completed: true,
+          preferredMode: options.preferredMode,
+        });
+        if (res.bootstrap) setBoot(res.bootstrap);
+        if (options.starterTopic) {
+          setTopic(options.starterTopic);
+          setComposerTab('create');
+          showToast('已填入示例选题，点击「一键 AI 生成」即可开始创作！');
+        }
+        setShowOnboarding(false);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '保存引导状态失败', true);
+      }
+    },
+    [callTool, currentArticle, saveArticlePatch, showToast],
+  );
 
   const filteredArticles = useMemo(() => {
     if (!boot) return [];
     return boot.articles.filter((a) => {
-      if (statusFilter !== 'all' && a.status !== statusFilter) return false;
+      if (typeFilter !== 'all' && a.contentType !== typeFilter) return false;
       if (searchText.trim()) {
         const q = searchText.trim().toLowerCase();
-        return (
-          a.title.toLowerCase().includes(q) ||
-          (a.digest || '').toLowerCase().includes(q)
-        );
+        return a.title.toLowerCase().includes(q) || (a.digest || '').toLowerCase().includes(q);
       }
       return true;
     });
-  }, [boot, searchText, statusFilter]);
+  }, [boot, searchText, typeFilter]);
 
   if (!connected || !boot) {
     return (
-      <div className="ws-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <div className="ws-muted">正在连接 WeChat Studio 本地 MCP 服务...</div>
+      <div className="ws-shell" data-theme={effectiveTheme} style={{ alignItems: 'center', justifyContent: 'center' }}>
+        <div className="ws-muted">正在连接 Media Studio 本地工作台...</div>
       </div>
     );
   }
 
   return (
-    <div className="ws-shell">
-      {/* Top Bar */}
+    <div className="ws-shell" data-theme={effectiveTheme}>
+      {/* Clean Slim Header */}
       <header className="ws-header">
         <div className="ws-brand">
-          <span className="ws-brand-dot">W</span>
-          <span>WeChat Studio</span>
+          <span className="ws-brand-dot">M</span>
+          <span>Media Studio</span>
           <span className={`ws-pill ${canMessage ? 'ok' : 'warn'}`}>
-            {canMessage ? 'AI 直连就绪' : '管理视图（侧边面板可唤起 AI）'}
+            {canMessage ? 'AI 直连' : '管理视图'}
           </span>
         </div>
 
@@ -602,32 +809,35 @@ export function AppWorkbench() {
             <Sparkles size={13} /> 创作台
           </button>
           <button className={`ws-tab ${tab === 'articles' ? 'active' : ''}`} onClick={() => setTab('articles')}>
-            <BookOpen size={13} /> 文章 ({boot.articles.length})
+            <BookOpen size={13} /> 作品库 ({boot.articles.length})
           </button>
-          <button className={`ws-tab ${tab === 'assets' ? 'active' : ''}`} onClick={() => setTab('assets')}>
-            <Palette size={13} /> 动漫资产
+          <button className={`ws-tab ${tab === 'templates' ? 'active' : ''}`} onClick={() => setTab('templates')}>
+            <Layers size={13} /> 模板与资产
           </button>
-          <button className={`ws-tab ${tab === 'accounts' ? 'active' : ''}`} onClick={() => setTab('accounts')}>
-            <Settings size={13} /> 账号与发布
+          <button className={`ws-tab ${tab === 'channels' ? 'active' : ''}`} onClick={() => setTab('channels')}>
+            <Settings size={13} /> 发布渠道
           </button>
         </nav>
 
         <div className="ws-header-right">
           <button
-            className="ws-btn ws-btn-sm"
-            onClick={() => setShowGuide(true)}
-            title="打开使用教程、公众号配置与避坑指南"
+            className="ws-icon-btn"
+            onClick={handleToggleTheme}
+            title={effectiveTheme === 'dark' ? '切换为亮色模式 (Light)' : '切换为暗色模式 (Dark)'}
           >
-            <HelpCircle size={12} /> 使用教程
+            {effectiveTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
+          <button className="ws-icon-btn" onClick={() => setShowGuide(true)} title="使用教程与配置指南">
+            <HelpCircle size={14} />
           </button>
           <button
-            className="ws-btn ws-btn-sm"
+            className="ws-icon-btn"
             onClick={() => void refreshBootstrap(currentArticle?.id)}
-            title="从本地存储刷新最新生成结果"
+            title="刷新最新生成内容"
           >
-            <RefreshCw size={12} /> 刷新
+            <RefreshCw size={13} />
           </button>
-          <button className="ws-btn ws-btn-primary ws-btn-sm" onClick={handleCreateBlankArticle}>
+          <button className="ws-btn ws-btn-primary ws-btn-sm" onClick={() => void handleCreateNewWork()}>
             <FilePlus2 size={12} /> 新建
           </button>
         </div>
@@ -638,406 +848,662 @@ export function AppWorkbench() {
           <div className="ws-row">
             <span className="ws-pulse-dot" />
             <span>
-              <strong>AI 正在后台创作与绘制动漫插画</strong>（已完成插图 {articleStats.readyImgs}/
-              {articleStats.totalImgs} 张）
+              <strong>Antigravity 正在后台创作中</strong> · 已完成配图 {articleStats.readyImgs}/{articleStats.totalImgs}
             </span>
           </div>
-          <button
-            className="ws-btn ws-btn-sm"
-            onClick={() => void refreshBootstrap(currentArticle.id)}
-          >
+          <button className="ws-btn ws-btn-sm" onClick={() => void refreshBootstrap(currentArticle.id)}>
             <RefreshCw size={11} /> 刷新进度
           </button>
         </div>
       )}
 
-      {/* Main Content */}
       <main className="ws-main">
+        {/* TAB 1: CALM 2-PANE STUDIO */}
         {tab === 'studio' && currentArticle && (
           <>
-            <div className="ws-pane-switcher">
+            <div className="ws-narrow-bar">
               <button
-                className={`ws-tab ${studioPane === 'left' ? 'active' : ''}`}
-                onClick={() => setStudioPane('left')}
+                className={`ws-tab ${mobilePane === 'composer' ? 'active' : ''}`}
+                onClick={() => setMobilePane('composer')}
               >
-                <Wand2 size={12} /> AI 创作与配置
+                <Wand2 size={12} /> 创作与编辑
               </button>
               <button
-                className={`ws-tab ${studioPane === 'center' ? 'active' : ''}`}
-                onClick={() => setStudioPane('center')}
+                className={`ws-tab ${mobilePane === 'preview' ? 'active' : ''}`}
+                onClick={() => setMobilePane('preview')}
               >
-                <Smartphone size={12} /> 手机预览 ({articleStats.chars}字)
-              </button>
-              <button
-                className={`ws-tab ${studioPane === 'right' ? 'active' : ''}`}
-                onClick={() => setStudioPane('right')}
-              >
-                <ImageIcon size={12} /> 正文与插图 ({articleStats.readyImgs}/{articleStats.totalImgs})
+                <Smartphone size={12} /> 预览与发布
               </button>
             </div>
-            <div className="ws-studio-grid" data-pane={studioPane}>
-              {/* Left Column: AI Generation Controls */}
-              <aside className="ws-col ws-col-left">
-              <div className="ws-card">
-                <div className="ws-card-title">
-                  <span>✨ AI 一键创作（直调 Antigravity）</span>
-                </div>
 
-                <div className="ws-field">
-                  <label>选题 / 主题描述</label>
-                  <textarea
-                    className="ws-textarea"
-                    placeholder="例如：用轻松动漫故事讲清楚 MCP Apps 为什么能让 AI 工作台零 Token 浪费"
-                    value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
-                  />
-                </div>
-
-                <div className="ws-field">
-                  <label>读者画像与文风</label>
-                  <input
-                    className="ws-input"
-                    value={audience}
-                    onChange={(e) => setAudience(e.target.value)}
-                  />
-                </div>
-
-                <div className="ws-field">
-                  <label>动漫 / 插画风格模板</label>
-                  <select
-                    className="ws-select"
-                    value={currentArticle.styleId || ''}
-                    onChange={(e) => void saveArticlePatch({ styleId: e.target.value }, true)}
-                  >
-                    {boot.stylePresets.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.category})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="ws-field">
-                  <label>主角设定卡（保持画风一致）</label>
-                  <select
-                    className="ws-select"
-                    value={currentArticle.characterId || ''}
-                    onChange={(e) => void saveArticlePatch({ characterId: e.target.value }, true)}
-                  >
-                    <option value="">不限定固定角色</option>
-                    {boot.characterCards.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} · {c.role}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="ws-between">
-                  <label className="ws-muted">正文动漫配图数</label>
-                  <select
-                    className="ws-select"
-                    style={{ width: 96 }}
-                    value={imageCount}
-                    onChange={(e) => setImageCount(Number(e.target.value))}
-                  >
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n} 张 + 封面
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <label className="ws-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={useBgSession}
-                    onChange={(e) => setUseBgSession(e.target.checked)}
-                  />
-                  <span>使用独立后台会话生成（不污染主对话）</span>
-                </label>
-
-                <button
-                  className="ws-btn ws-btn-ai"
-                  disabled={Boolean(busy)}
-                  onClick={handleAiGenerateFull}
-                >
-                  <Wand2 size={14} /> 一键 AI 生成文章 + 动漫插画
-                </button>
-              </div>
-
-              {/* Article Metadata Card */}
-              <div className="ws-card">
-                <div className="ws-card-title">
-                  <span>发布信息与归属账号</span>
-                  <span className="ws-pill">{STATUS_LABELS[currentArticle.status]}</span>
-                </div>
-
-                <div className="ws-field">
-                  <label>归属公众号</label>
-                  <select
-                    className="ws-select"
-                    value={currentArticle.accountId || ''}
-                    onChange={(e) => void saveArticlePatch({ accountId: e.target.value }, true)}
-                  >
-                    {boot.accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} · {MODE_LABELS[a.mode]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="ws-field">
-                  <label>文章标题</label>
-                  <input
-                    className="ws-input"
-                    value={currentArticle.title}
-                    onChange={(e) => updateArticleLocalAndSave({ title: e.target.value })}
-                  />
-                </div>
-
-                <div className="ws-field">
-                  <label>作者</label>
-                  <input
-                    className="ws-input"
-                    value={currentArticle.author}
-                    onChange={(e) => updateArticleLocalAndSave({ author: e.target.value })}
-                  />
-                </div>
-
-                <div className="ws-field">
-                  <label>摘要</label>
-                  <textarea
-                    className="ws-textarea"
-                    style={{ minHeight: 54 }}
-                    value={currentArticle.digest}
-                    onChange={(e) => updateArticleLocalAndSave({ digest: e.target.value })}
-                  />
-                </div>
-
-                <label className="ws-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={currentArticle.includeAiBadge}
-                    onChange={(e) => void saveArticlePatch({ includeAiBadge: e.target.checked }, true)}
-                  />
-                  <span>文末附加「AI 辅助创作」合规提示</span>
-                </label>
-
-                {currentArticle.lastSyncMessage && (
-                  <div className="ws-muted" style={{ wordBreak: 'break-word' }}>
-                    最近同步：{currentArticle.lastSyncMessage}
-                  </div>
-                )}
-              </div>
-            </aside>
-
-            {/* Center Column: Mobile WeChat Previewer */}
-            <section className="ws-col ws-col-center">
-              <div className="ws-theme-bar">
-                {boot.themes.map((t) => (
+            <div className="ws-split" data-mobile={mobilePane}>
+              {/* LEFT PANE: Focused 3-subtab Composer */}
+              <aside className="ws-composer">
+                <div className="ws-subtabs">
                   <button
-                    key={t.id}
-                    className={`ws-theme-chip ${currentArticle.themeId === t.id ? 'active' : ''}`}
-                    onClick={() => void saveArticlePatch({ themeId: t.id }, true)}
-                    title={t.description}
+                    className={`ws-subtab ${composerTab === 'create' ? 'active' : ''}`}
+                    onClick={() => setComposerTab('create')}
                   >
-                    <span className="ws-theme-swatch" style={{ background: t.accent }} />
-                    {t.name}
+                    <Sparkles size={12} /> AI 创作
                   </button>
-                ))}
-              </div>
-
-              <div className="ws-phone">
-                <div className="ws-phone-status">
-                  <span>9:41</span>
-                  <span>微信公众号预览</span>
-                  <span>5G 100%</span>
-                </div>
-                <div className="ws-phone-body">
-                  {active?.coverPreview && (
-                    <img className="ws-phone-cover" src={active.coverPreview} alt="封面图" />
-                  )}
-                  <h1 className="ws-phone-title">{currentArticle.title || '未命名文章'}</h1>
-                  <div className="ws-phone-meta">
-                    <strong>{activeAccount?.name || 'WeChat Studio'}</strong>
-                    <span>{currentArticle.author}</span>
-                    <span>刚刚</span>
-                  </div>
-                  <div dangerouslySetInnerHTML={{ __html: active?.previewHtml || '' }} />
-                </div>
-              </div>
-
-              <div className="ws-stats-bar">
-                <span>约 {articleStats.chars} 字</span>
-                <span>·</span>
-                <span>预计阅读 {articleStats.readMinutes} 分钟</span>
-                <span>·</span>
-                <span>
-                  动漫插图 {articleStats.readyImgs}/{articleStats.totalImgs} 就绪
-                </span>
-              </div>
-
-              <div className="ws-action-dock">
-                <button className="ws-btn" disabled={Boolean(busy)} onClick={handleCopyWeChatHtml}>
-                  <Copy size={13} /> 复制微信富文本
-                </button>
-                <button
-                  className="ws-btn ws-btn-primary"
-                  disabled={Boolean(busy)}
-                  onClick={handlePushWeChatDraft}
-                  title="仅 API 直连模式可用"
-                >
-                  <Send size={13} /> 推送微信草稿箱
-                </button>
-                <button
-                  className="ws-btn"
-                  disabled={Boolean(busy)}
-                  onClick={handleBrowserBridgePublish}
-                  title="个人未认证号免配置，直接唤起浏览器填入公众号后台"
-                >
-                  <Globe size={13} /> 浏览器桥接填入
-                </button>
-                {currentArticle.wechatDraftMediaId && (
                   <button
-                    className="ws-btn ws-btn-primary"
-                    disabled={Boolean(busy)}
-                    onClick={handlePublishWeChat}
+                    className={`ws-subtab ${composerTab === 'editor' ? 'active' : ''}`}
+                    onClick={() => setComposerTab('editor')}
                   >
-                    <CheckCircle2 size={13} /> 提交发布
+                    <FileText size={12} /> 正文与设定
                   </button>
-                )}
-              </div>
-            </section>
-
-            {/* Right Column: Markdown Editor & Anime Image Slots */}
-            <aside className="ws-col ws-col-right">
-              <div className="ws-card">
-                <div className="ws-card-title">
-                  <span>Markdown 正文（实时内联编译）</span>
-                </div>
-                <textarea
-                  className="ws-textarea mono"
-                  value={currentArticle.markdown}
-                  onChange={(e) => updateArticleLocalAndSave({ markdown: e.target.value })}
-                  placeholder="使用 [[IMAGE_1: 图注]] 标记插图位置..."
-                />
-              </div>
-
-              <div className="ws-card">
-                <div className="ws-card-title">
-                  <span>
-                    <ImageIcon size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
-                    动漫封面与插图槽位 ({currentArticle.images.length})
-                  </span>
-                  <button className="ws-btn ws-btn-sm" onClick={handleAddImageSlot}>
-                    <Plus size={11} /> 加插图位
+                  <button
+                    className={`ws-subtab ${composerTab === 'media' ? 'active' : ''}`}
+                    onClick={() => setComposerTab('media')}
+                  >
+                    <ImageIcon size={12} /> 配图 ({articleStats.readyImgs}/{articleStats.totalImgs})
                   </button>
                 </div>
 
-                {currentArticle.images.length === 0 && (
-                  <div className="ws-muted">暂无插图槽位，点击左侧「一键 AI 生成」会自动创建。</div>
-                )}
-
-                {currentArticle.images.map((slot) => {
-                  const preview = active?.imagePreviews[slot.slotIndex];
-                  return (
-                    <div key={slot.slotIndex} className="ws-slot-card">
-                      <div className="ws-between">
-                        <strong>{slot.label || (slot.slotIndex === 0 ? '封面图' : `插图 ${slot.slotIndex}`)}</strong>
-                        {slot.wechatUrl && <span className="ws-pill ok">已上传微信</span>}
+                <div className="ws-composer-body">
+                  {composerTab === 'create' && (
+                    <>
+                      {/* 1. Content Type */}
+                      <div>
+                        <div className="ws-section-label">
+                          <span>1. 选择创作类型</span>
+                          <span className="ws-pill ai">
+                            {CONTENT_TYPES.find((c) => c.id === currentArticle.contentType)?.label}
+                          </span>
+                        </div>
+                        <div className="ws-type-grid">
+                          {CONTENT_TYPES.map((ct) => (
+                            <button
+                              key={ct.id}
+                              className={`ws-type-chip ${currentArticle.contentType === ct.id ? 'active' : ''}`}
+                              onClick={() => void handleSelectContentType(ct.id)}
+                            >
+                              <strong>{ct.label}</strong>
+                              <span>{ct.sub}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
-                      {preview ? (
-                        <img className="ws-slot-thumb" src={preview} alt={slot.caption} />
-                      ) : (
-                        <div className="ws-muted" style={{ padding: '12px 6px', textAlign: 'center' }}>
-                          尚未生成图片
+                      {/* 2. Preset Templates with Reference Image */}
+                      <div>
+                        <div className="ws-section-label">
+                          <span>2. 预设模板（自带提示词与参考图）</span>
+                          <button
+                            className="ws-btn ws-btn-sm"
+                            style={{ padding: '2px 7px', fontSize: 11 }}
+                            onClick={() => setTab('templates')}
+                          >
+                            管理模板
+                          </button>
+                        </div>
+                        <div className="ws-tpl-list">
+                          {matchingTemplates.map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              className={`ws-tpl-card ${activeTemplate?.id === tpl.id ? 'active' : ''}`}
+                              onClick={() => void handleSelectTemplate(tpl)}
+                            >
+                              {tpl.referencePreview && (
+                                <img className="ws-tpl-thumb" src={tpl.referencePreview} alt={tpl.name} />
+                              )}
+                              <div className="ws-tpl-title">{tpl.name}</div>
+                              <div className="ws-muted" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                                {tpl.badge} · 推荐 {tpl.recommendedImageCount} 图
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 3. Topic / Novel prompt */}
+                      <div className="ws-field">
+                        <label>
+                          {currentArticle.contentType === 'novel'
+                            ? '3. 本章剧情梗概 / 冲突设定'
+                            : '3. 创作主题 / 核心想法'}
+                        </label>
+                        <textarea
+                          className="ws-textarea"
+                          placeholder={
+                            currentArticle.contentType === 'novel'
+                              ? '例如：主角在雨夜便利店意外捡到一枚能回溯 5 分钟的怀表，却发现店员早已认识自己...'
+                              : currentArticle.contentType === 'xiaohongshu'
+                                ? '例如：打工人私藏的 5 个 AI 效率神技，每天提前 1 小时下班'
+                                : '输入你的选题、要点或故事灵感...'
+                          }
+                          value={topic}
+                          onChange={(e) => setTopic(e.target.value)}
+                        />
+                      </div>
+
+                      {/* Compact inline options */}
+                      <div className="ws-row">
+                        <div className="ws-field" style={{ flex: 1 }}>
+                          <label>主角设定卡</label>
+                          <select
+                            className="ws-select"
+                            value={currentArticle.characterId || ''}
+                            onChange={(e) => void saveArticlePatch({ characterId: e.target.value }, true)}
+                          >
+                            <option value="">不限定固定主角</option>
+                            {boot.characterCards.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="ws-field" style={{ width: 112 }}>
+                          <label>配图数量</label>
+                          <select
+                            className="ws-select"
+                            value={imageCount}
+                            onChange={(e) => setImageCount(Number(e.target.value))}
+                          >
+                            <option value={0}>纯文字 (0 图)</option>
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <option key={n} value={n}>
+                                {n} 张 + 封面
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="ws-field">
+                        <label>目标发布渠道</label>
+                        <select
+                          className="ws-select"
+                          value={currentArticle.accountId || ''}
+                          onChange={(e) => {
+                            const acc = boot.accounts.find((a) => a.id === e.target.value);
+                            void saveArticlePatch(
+                              { accountId: e.target.value, platform: acc?.platform ?? currentArticle.platform },
+                              true,
+                            );
+                          }}
+                        >
+                          {boot.accounts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              [{PLATFORM_LABELS[a.platform]}] {a.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <label className="ws-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={useBgSession}
+                          onChange={(e) => setUseBgSession(e.target.checked)}
+                        />
+                        <span>独立后台会话生成（不污染当前对话）</span>
+                      </label>
+
+                      <button
+                        className="ws-btn ws-btn-ai"
+                        disabled={Boolean(busy)}
+                        onClick={handleAiGenerateFull}
+                      >
+                        <Wand2 size={15} /> 一键 AI 生成
+                        {currentArticle.contentType === 'novel' ? '小说章节' : '完整作品'}
+                      </button>
+
+                      {currentArticle.contentType === 'novel' && (
+                        <button
+                          className="ws-btn"
+                          disabled={Boolean(busy)}
+                          onClick={handleContinueNovelChapter}
+                        >
+                          <Sparkles size={13} /> 基于本章「AI 续写下一章」
+                        </button>
+                      )}
+                    </>
+                  )}
+
+                  {composerTab === 'editor' && (
+                    <>
+                      <div className="ws-field">
+                        <label>作品标题</label>
+                        <input
+                          className="ws-input"
+                          value={currentArticle.title}
+                          onChange={(e) => updateArticleLocalAndSave({ title: e.target.value })}
+                        />
+                      </div>
+
+                      <div className="ws-row">
+                        <div className="ws-field" style={{ flex: 1 }}>
+                          <label>作者 / 笔名</label>
+                          <input
+                            className="ws-input"
+                            value={currentArticle.author}
+                            onChange={(e) => updateArticleLocalAndSave({ author: e.target.value })}
+                          />
+                        </div>
+                        <div className="ws-field" style={{ flex: 1 }}>
+                          <label>摘要</label>
+                          <input
+                            className="ws-input"
+                            value={currentArticle.digest}
+                            onChange={(e) => updateArticleLocalAndSave({ digest: e.target.value })}
+                          />
+                        </div>
+                      </div>
+
+                      {currentArticle.contentType === 'novel' && (
+                        <div className="ws-card" style={{ padding: 11 }}>
+                          <div className="ws-card-title">
+                            <span>📖 小说连载设定</span>
+                            <span className="ws-pill">
+                              第 {currentArticle.novelMeta?.chapterNumber ?? 1} 章
+                            </span>
+                          </div>
+                          <div className="ws-row">
+                            <input
+                              className="ws-input"
+                              style={{ flex: 1 }}
+                              placeholder="书名"
+                              value={currentArticle.novelMeta?.seriesTitle || ''}
+                              onChange={(e) =>
+                                updateArticleLocalAndSave({
+                                  novelMeta: {
+                                    seriesTitle: e.target.value,
+                                    chapterNumber: currentArticle.novelMeta?.chapterNumber ?? 1,
+                                    chapterTitle: currentArticle.novelMeta?.chapterTitle ?? '',
+                                    worldBible: currentArticle.novelMeta?.worldBible ?? '',
+                                    previousSummary: currentArticle.novelMeta?.previousSummary ?? '',
+                                  },
+                                })
+                              }
+                            />
+                            <input
+                              className="ws-input"
+                              style={{ width: 76 }}
+                              type="number"
+                              min={1}
+                              value={currentArticle.novelMeta?.chapterNumber ?? 1}
+                              onChange={(e) =>
+                                updateArticleLocalAndSave({
+                                  novelMeta: {
+                                    seriesTitle: currentArticle.novelMeta?.seriesTitle ?? '',
+                                    chapterNumber: Number(e.target.value) || 1,
+                                    chapterTitle: currentArticle.novelMeta?.chapterTitle ?? '',
+                                    worldBible: currentArticle.novelMeta?.worldBible ?? '',
+                                    previousSummary: currentArticle.novelMeta?.previousSummary ?? '',
+                                  },
+                                })
+                              }
+                            />
+                          </div>
+                          <textarea
+                            className="ws-textarea"
+                            style={{ minHeight: 54 }}
+                            placeholder="世界观 / 人物关系设定（续写时自动继承）"
+                            value={currentArticle.novelMeta?.worldBible || ''}
+                            onChange={(e) =>
+                              updateArticleLocalAndSave({
+                                novelMeta: {
+                                  seriesTitle: currentArticle.novelMeta?.seriesTitle ?? '',
+                                  chapterNumber: currentArticle.novelMeta?.chapterNumber ?? 1,
+                                  chapterTitle: currentArticle.novelMeta?.chapterTitle ?? '',
+                                  worldBible: e.target.value,
+                                  previousSummary: currentArticle.novelMeta?.previousSummary ?? '',
+                                },
+                              })
+                            }
+                          />
                         </div>
                       )}
 
-                      {slot.caption && <div className="ws-muted">图注：{slot.caption}</div>}
-
-                      <div className="ws-row">
-                        <button
-                          className="ws-btn ws-btn-ai ws-btn-sm"
-                          disabled={Boolean(busy)}
-                          onClick={() => handleRegenerateSlot(slot.slotIndex)}
-                        >
-                          <Sparkles size={11} /> AI 重绘此图
-                        </button>
-                        <label className="ws-btn ws-btn-sm" style={{ cursor: 'pointer' }}>
-                          <Upload size={11} /> 本地替换
+                      {(currentArticle.contentType === 'xiaohongshu' ||
+                        currentArticle.platform === 'xiaohongshu' ||
+                        currentArticle.contentType === 'video_script') && (
+                        <div className="ws-field">
+                          <label>话题标签（用空格或逗号分隔）</label>
                           <input
-                            type="file"
-                            accept="image/*"
-                            style={{ display: 'none' }}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) handleLocalImageUpload(slot.slotIndex, file);
-                            }}
+                            className="ws-input"
+                            placeholder="例如：AI创作 动漫插画 效率工具"
+                            value={(currentArticle.tags || []).join(' ')}
+                            onChange={(e) =>
+                              updateArticleLocalAndSave({
+                                tags: e.target.value
+                                  .split(/[\s,，#]+/)
+                                  .map((s) => s.trim())
+                                  .filter(Boolean),
+                              })
+                            }
                           />
-                        </label>
+                        </div>
+                      )}
+
+                      <div className="ws-field">
+                        <label>Markdown 正文 / 脚本内容（自动保存）</label>
+                        <textarea
+                          className="ws-textarea mono"
+                          value={currentArticle.markdown}
+                          onChange={(e) => updateArticleLocalAndSave({ markdown: e.target.value })}
+                        />
+                      </div>
+
+                      <label className="ws-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={currentArticle.includeAiBadge}
+                          onChange={(e) => void saveArticlePatch({ includeAiBadge: e.target.checked }, true)}
+                        />
+                        <span>文末附加「AI 辅助创作」合规声明</span>
+                      </label>
+                    </>
+                  )}
+
+                  {composerTab === 'media' && (
+                    <>
+                      {activeTemplate?.referencePreview && (
+                        <div className="ws-slot-card">
+                          <div className="ws-between">
+                            <strong>当前模板参考图：{activeTemplate.name}</strong>
+                            <span className="ws-pill">{activeTemplate.aspectRatio}</span>
+                          </div>
+                          <img
+                            className="ws-slot-thumb"
+                            src={activeTemplate.referencePreview}
+                            alt={activeTemplate.name}
+                          />
+                          <div className="ws-muted" style={{ fontSize: 11 }}>
+                            画风词：{activeTemplate.visualPrompt.slice(0, 95)}...
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="ws-between">
+                        <strong>作品封面与配图槽位 ({currentArticle.images.length})</strong>
+                        <button className="ws-btn ws-btn-sm" onClick={handleAddImageSlot}>
+                          <Plus size={12} /> 加配图位
+                        </button>
+                      </div>
+
+                      {currentArticle.images.length === 0 && (
+                        <div className="ws-muted">当前作品暂无图片槽位，点上方「+ 加配图位」或使用 AI 自动生成。</div>
+                      )}
+
+                      {currentArticle.images.map((slot) => {
+                        const preview = active?.imagePreviews[slot.slotIndex];
+                        return (
+                          <div key={slot.slotIndex} className="ws-slot-card">
+                            <div className="ws-between">
+                              <strong>{slot.label || (slot.slotIndex === 0 ? '封面图' : `插图 ${slot.slotIndex}`)}</strong>
+                              {slot.wechatUrl && <span className="ws-pill ok">已传微信</span>}
+                            </div>
+                            {preview ? (
+                              <img className="ws-slot-thumb" src={preview} alt={slot.caption} />
+                            ) : (
+                              <div className="ws-muted" style={{ textAlign: 'center', padding: '14px 0' }}>
+                                待生成图片
+                              </div>
+                            )}
+                            {slot.caption && <div className="ws-muted">{slot.caption}</div>}
+                            <div className="ws-row">
+                              <button
+                                className="ws-btn ws-btn-ai ws-btn-sm"
+                                style={{ padding: '4px 9px', fontSize: 11.5 }}
+                                disabled={Boolean(busy)}
+                                onClick={() => handleRegenerateSlot(slot.slotIndex)}
+                              >
+                                <Sparkles size={11} /> AI 重绘
+                              </button>
+                              <label className="ws-btn ws-btn-sm" style={{ cursor: 'pointer' }}>
+                                <Upload size={11} /> 本地替换
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleLocalImageUpload(slot.slotIndex, file);
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              </aside>
+
+              {/* RIGHT PANE: Calm Preview & Publish Stage */}
+              <section className="ws-stage">
+                <div className="ws-stage-toolbar">
+                  <div className="ws-row" style={{ gap: 5 }}>
+                    {boot.themes.map((t) => (
+                      <button
+                        key={t.id}
+                        className={`ws-theme-chip ${currentArticle.themeId === t.id ? 'active' : ''}`}
+                        onClick={() => void saveArticlePatch({ themeId: t.id }, true)}
+                        title={t.description}
+                      >
+                        <span className="ws-theme-swatch" style={{ background: t.accent }} />
+                        {t.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ws-muted" style={{ fontSize: 11.5 }}>
+                    {articleStats.chars} 字 · 约 {articleStats.readMinutes} 分钟
+                  </div>
+                </div>
+
+                <div className="ws-stage-canvas">
+                  {currentArticle.contentType === 'novel' ? (
+                    /* Novel Reader Preview */
+                    <article className="ws-novel-reader">
+                      <div style={{ fontSize: 12, color: '#8b7355', marginBottom: 6 }}>
+                        《{currentArticle.novelMeta?.seriesTitle || '连载小说'}》 · 第{' '}
+                        {currentArticle.novelMeta?.chapterNumber ?? 1} 章
+                      </div>
+                      <h1 style={{ margin: '0 0 18px', fontSize: 22, color: '#2c1e12' }}>
+                        {currentArticle.title}
+                      </h1>
+                      <div dangerouslySetInnerHTML={{ __html: active?.previewHtml || '' }} />
+                    </article>
+                  ) : currentArticle.contentType === 'xiaohongshu' ||
+                    currentArticle.platform === 'xiaohongshu' ? (
+                    /* Xiaohongshu 3:4 Note Preview */
+                    <div className="ws-phone">
+                      <div className="ws-phone-status">
+                        <span>9:41</span>
+                        <span style={{ color: '#ff2442' }}>小红书笔记预览</span>
+                        <span>5G</span>
+                      </div>
+                      <div className="ws-phone-body">
+                        {active?.coverPreview ? (
+                          <img className="ws-xhs-cover" src={active.coverPreview} alt="小红书封面" />
+                        ) : (
+                          <div
+                            className="ws-xhs-cover"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#9f1239',
+                              fontWeight: 700,
+                              fontSize: 13,
+                            }}
+                          >
+                            3:4 小红书封面图（待生成）
+                          </div>
+                        )}
+                        <h1 className="ws-phone-title">{currentArticle.title}</h1>
+                        <div className="ws-phone-meta">
+                          <strong style={{ color: '#ff2442' }}>{activeAccount?.name || '小红书创作者'}</strong>
+                          <span>刚刚</span>
+                        </div>
+                        <div dangerouslySetInnerHTML={{ __html: active?.previewHtml || '' }} />
+                        {(currentArticle.tags || []).length > 0 && (
+                          <div className="ws-xhs-tags">
+                            {(currentArticle.tags || []).map((tag) => (
+                              <span key={tag} className="ws-xhs-tag">
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </aside>
-          </div>
+                  ) : (
+                    /* WeChat / Generic Phone Preview */
+                    <div className="ws-phone">
+                      <div className="ws-phone-status">
+                        <span>9:41</span>
+                        <span>{PLATFORM_LABELS[currentArticle.platform]}预览</span>
+                        <span>5G</span>
+                      </div>
+                      <div className="ws-phone-body">
+                        {active?.coverPreview && (
+                          <img className="ws-phone-cover" src={active.coverPreview} alt="封面图" />
+                        )}
+                        <h1 className="ws-phone-title">{currentArticle.title}</h1>
+                        <div className="ws-phone-meta">
+                          <strong>{activeAccount?.name || 'Media Studio'}</strong>
+                          <span>{currentArticle.author}</span>
+                          <span>刚刚</span>
+                        </div>
+                        <div dangerouslySetInnerHTML={{ __html: active?.previewHtml || '' }} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Clean Channel-aware Publish Footer */}
+                <div className="ws-stage-footer">
+                  <div className="ws-row">
+                    <span className={`ws-pill ${currentArticle.platform === 'xiaohongshu' ? 'xhs' : 'ok'}`}>
+                      {PLATFORM_LABELS[currentArticle.platform]}
+                    </span>
+                    <span className="ws-pill">{STATUS_LABELS[currentArticle.status]}</span>
+                  </div>
+
+                  <div className="ws-row">
+                    {currentArticle.platform === 'xiaohongshu' ? (
+                      <>
+                        <button className="ws-btn" disabled={Boolean(busy)} onClick={handleCopyXhsNote}>
+                          <Copy size={13} /> 复制小红书正文+标签
+                        </button>
+                        <button
+                          className="ws-btn ws-btn-xhs"
+                          disabled={Boolean(busy)}
+                          onClick={() => handleBrowserBridgePublish('xiaohongshu')}
+                        >
+                          <Globe size={13} /> 浏览器桥接发布小红书
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="ws-btn" disabled={Boolean(busy)} onClick={handleCopyWeChatHtml}>
+                          <Copy size={13} /> 复制微信富文本
+                        </button>
+                        <button
+                          className="ws-btn ws-btn-primary"
+                          disabled={Boolean(busy)}
+                          onClick={handlePushWeChatDraft}
+                        >
+                          <Send size={13} /> 推送微信草稿箱
+                        </button>
+                        <button
+                          className="ws-btn"
+                          disabled={Boolean(busy)}
+                          onClick={() => handleBrowserBridgePublish(currentArticle.platform)}
+                        >
+                          <Globe size={13} /> 浏览器桥接
+                        </button>
+                        {currentArticle.wechatDraftMediaId && (
+                          <button
+                            className="ws-btn ws-btn-primary"
+                            disabled={Boolean(busy)}
+                            onClick={handlePublishWeChat}
+                          >
+                            <CheckCircle2 size={13} /> 提交发布
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </section>
+            </div>
           </>
         )}
 
-        {/* Articles Management Tab */}
+        {/* TAB 2: WORKS LIBRARY */}
         {tab === 'articles' && (
           <div className="ws-page">
             <div className="ws-between">
               <div className="ws-row">
                 <input
                   className="ws-input"
-                  style={{ width: 260 }}
-                  placeholder="搜索标题或摘要..."
+                  style={{ width: 250 }}
+                  placeholder="搜索作品标题或摘要..."
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
                 />
                 <select
                   className="ws-select"
                   style={{ width: 150 }}
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
                 >
-                  <option value="all">全部状态</option>
-                  <option value="draft">草稿</option>
-                  <option value="generating">AI 生成中</option>
-                  <option value="ready">待发布</option>
-                  <option value="synced">已同步草稿箱</option>
-                  <option value="published">已发布</option>
+                  <option value="all">全部创作类型</option>
+                  {CONTENT_TYPES.map((ct) => (
+                    <option key={ct.id} value={ct.id}>
+                      {ct.label}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <button className="ws-btn ws-btn-primary" onClick={handleCreateBlankArticle}>
-                <FilePlus2 size={13} /> 新建文章
-              </button>
+              <div className="ws-row">
+                <button className="ws-btn" onClick={() => void handleCreateNewWork('novel')}>
+                  + 新建小说章节
+                </button>
+                <button className="ws-btn ws-btn-xhs" onClick={() => void handleCreateNewWork('xiaohongshu')}>
+                  + 新建小红书笔记
+                </button>
+                <button className="ws-btn ws-btn-primary" onClick={() => void handleCreateNewWork('article_illustrated')}>
+                  + 新建图文
+                </button>
+              </div>
             </div>
 
             <div className="ws-grid-2">
               {filteredArticles.map((art) => (
                 <div key={art.id} className="ws-card">
                   <div className="ws-between">
-                    <strong>{art.title}</strong>
-                    <span className={`ws-pill ${art.status === 'synced' || art.status === 'published' ? 'ok' : ''}`}>
-                      {STATUS_LABELS[art.status]}
+                    <span className="ws-pill ai">
+                      {CONTENT_TYPES.find((c) => c.id === art.contentType)?.label || '图文'}
+                    </span>
+                    <span className={`ws-pill ${art.platform === 'xiaohongshu' ? 'xhs' : 'ok'}`}>
+                      {PLATFORM_LABELS[art.platform]}
                     </span>
                   </div>
+                  <strong style={{ fontSize: 13.5 }}>{art.title}</strong>
                   <div className="ws-muted">{art.digest || '暂无摘要'}</div>
                   <div className="ws-between">
                     <span className="ws-muted">
-                      配图 {art.readyImageCount}/{art.imageCount} · 更新于 {art.updatedAt.slice(0, 16).replace('T', ' ')}
+                      {STATUS_LABELS[art.status]} · 配图 {art.readyImageCount}/{art.imageCount}
                     </span>
                     <div className="ws-row">
-                      <button className="ws-btn ws-btn-sm" onClick={() => void handleSelectArticle(art.id)}>
-                        打开编辑
+                      <button
+                        className="ws-btn ws-btn-sm"
+                        onClick={async () => {
+                          const res = await callTool<ActiveArticlePayload>('app_get_article', {
+                            articleId: art.id,
+                          });
+                          setActive(res);
+                          setTab('studio');
+                        }}
+                      >
+                        打开
                       </button>
                       <button
                         className="ws-btn ws-btn-danger ws-btn-sm"
@@ -1047,7 +1513,7 @@ export function AppWorkbench() {
                           });
                           setBoot(next);
                           setActive(next.active);
-                          showToast('已删除文章');
+                          showToast('已删除作品');
                         }}
                       >
                         <Trash2 size={12} />
@@ -1060,100 +1526,170 @@ export function AppWorkbench() {
           </div>
         )}
 
-        {/* Assets Tab: Anime Style Presets & Character Cards */}
-        {tab === 'assets' && (
+        {/* TAB 3: TEMPLATES & CHARACTER ASSETS */}
+        {tab === 'templates' && (
           <div className="ws-page">
             <div className="ws-between">
-              <h3 style={{ margin: 0 }}>动漫 / 插画风格模板</h3>
+              <div>
+                <h3 style={{ margin: 0 }}>预设创作模板（自带提示词与参考图）</h3>
+                <div className="ws-muted">每个模板绑定专属写作提示词、画风提示词和参考图，一键套用。</div>
+              </div>
               <button
                 className="ws-btn ws-btn-primary ws-btn-sm"
                 onClick={() =>
-                  setEditingStyle({
+                  setEditingTemplate({
                     name: '',
-                    category: '动漫插画',
+                    contentType: 'article_illustrated',
+                    badge: '自定义',
                     description: '',
-                    positivePrompt: '',
-                    negativePrompt: 'text, watermark, blurry, lowres',
+                    writingPrompt: '',
+                    visualPrompt: '',
                     aspectRatio: '16:9',
-                    coverAspectRatio: '21:9',
+                    defaultThemeId: 'anime-coral',
+                    defaultPlatform: 'wechat',
+                    recommendedImageCount: 3,
                   })
                 }
               >
-                + 新增风格模板
+                + 新增预设模板
               </button>
             </div>
 
-            {editingStyle && (
+            {editingTemplate && (
               <div className="ws-card">
                 <div className="ws-row">
                   <input
                     className="ws-input"
                     style={{ flex: 1 }}
-                    placeholder="风格名称（如：新海诚星空漫）"
-                    value={editingStyle.name || ''}
-                    onChange={(e) => setEditingStyle({ ...editingStyle, name: e.target.value })}
+                    placeholder="模板名称"
+                    value={editingTemplate.name || ''}
+                    onChange={(e) => setEditingTemplate({ ...editingTemplate, name: e.target.value })}
                   />
-                  <input
-                    className="ws-input"
+                  <select
+                    className="ws-select"
+                    style={{ width: 150 }}
+                    value={editingTemplate.contentType || 'article_illustrated'}
+                    onChange={(e) =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        contentType: e.target.value as ContentType,
+                      })
+                    }
+                  >
+                    {CONTENT_TYPES.map((ct) => (
+                      <option key={ct.id} value={ct.id}>
+                        {ct.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="ws-select"
                     style={{ width: 140 }}
-                    placeholder="分类"
-                    value={editingStyle.category || ''}
-                    onChange={(e) => setEditingStyle({ ...editingStyle, category: e.target.value })}
-                  />
+                    value={editingTemplate.defaultPlatform || 'wechat'}
+                    onChange={(e) =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        defaultPlatform: e.target.value as PlatformType,
+                      })
+                    }
+                  >
+                    {Object.entries(PLATFORM_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <input
-                  className="ws-input"
-                  placeholder="简短说明"
-                  value={editingStyle.description || ''}
-                  onChange={(e) => setEditingStyle({ ...editingStyle, description: e.target.value })}
+                <textarea
+                  className="ws-textarea"
+                  placeholder="写作提示词（结构、语气、分镜要求）"
+                  value={editingTemplate.writingPrompt || ''}
+                  onChange={(e) => setEditingTemplate({ ...editingTemplate, writingPrompt: e.target.value })}
                 />
                 <textarea
                   className="ws-textarea"
-                  placeholder="正向风格提示词 (Positive Prompt)"
-                  value={editingStyle.positivePrompt || ''}
-                  onChange={(e) => setEditingStyle({ ...editingStyle, positivePrompt: e.target.value })}
+                  placeholder="视觉/画风提示词 (Visual Prompt)"
+                  value={editingTemplate.visualPrompt || ''}
+                  onChange={(e) => setEditingTemplate({ ...editingTemplate, visualPrompt: e.target.value })}
                 />
-                <div className="ws-row">
-                  <button
-                    className="ws-btn ws-btn-primary ws-btn-sm"
-                    onClick={async () => {
-                      if (!editingStyle.name?.trim()) return showToast('请填写风格名称', true);
-                      const res = await callTool<{ bootstrap: BootstrapPayload }>('app_save_style', editingStyle);
-                      setBoot(res.bootstrap);
-                      setEditingStyle(null);
-                      showToast('已保存风格模板');
-                    }}
-                  >
-                    保存风格
-                  </button>
-                  <button className="ws-btn ws-btn-sm" onClick={() => setEditingStyle(null)}>
-                    取消
-                  </button>
+                <div className="ws-between">
+                  <label className="ws-btn ws-btn-sm" style={{ cursor: 'pointer' }}>
+                    <Upload size={12} /> 上传本地参考图
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setEditingTemplate((prev) =>
+                              prev ? { ...prev, referenceImageDataUrl: reader.result as string } : prev,
+                            );
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  <div className="ws-row">
+                    <button
+                      className="ws-btn ws-btn-primary ws-btn-sm"
+                      onClick={async () => {
+                        if (!editingTemplate.name?.trim()) return showToast('请填写模板名称', true);
+                        const res = await callTool<{ bootstrap: BootstrapPayload }>(
+                          'app_save_template',
+                          editingTemplate as Record<string, unknown>,
+                        );
+                        setBoot(res.bootstrap);
+                        setEditingTemplate(null);
+                        showToast('预设模板已保存');
+                      }}
+                    >
+                      保存模板
+                    </button>
+                    <button className="ws-btn ws-btn-sm" onClick={() => setEditingTemplate(null)}>
+                      取消
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
 
             <div className="ws-grid-2">
-              {boot.stylePresets.map((s) => (
-                <div key={s.id} className="ws-card">
+              {boot.templates.map((tpl) => (
+                <div key={tpl.id} className="ws-card">
+                  {tpl.referencePreview && (
+                    <img className="ws-tpl-thumb" src={tpl.referencePreview} alt={tpl.name} />
+                  )}
                   <div className="ws-between">
-                    <strong>{s.name}</strong>
-                    <span className="ws-pill">{s.category}</span>
+                    <strong>{tpl.name}</strong>
+                    <span className="ws-pill ai">{tpl.badge}</span>
                   </div>
-                  <div className="ws-muted">{s.description}</div>
-                  <div className="ws-muted" style={{ fontSize: 11 }}>
-                    Prompt: {s.positivePrompt.slice(0, 110)}...
-                  </div>
+                  <div className="ws-muted">{tpl.description}</div>
                   <div className="ws-row">
-                    <button className="ws-btn ws-btn-sm" onClick={() => setEditingStyle(s)}>
+                    <button
+                      className="ws-btn ws-btn-primary ws-btn-sm"
+                      onClick={() => {
+                        void handleSelectTemplate(tpl);
+                        setTab('studio');
+                      }}
+                    >
+                      套用此模板
+                    </button>
+                    <button className="ws-btn ws-btn-sm" onClick={() => setEditingTemplate(tpl)}>
                       编辑
                     </button>
                     <button
                       className="ws-btn ws-btn-danger ws-btn-sm"
                       onClick={async () => {
-                        const next = await callTool<BootstrapPayload>('app_delete_style', { styleId: s.id });
+                        const next = await callTool<BootstrapPayload>('app_delete_template', {
+                          templateId: tpl.id,
+                        });
                         setBoot(next);
-                        showToast('已删除风格模板');
+                        showToast('已删除模板');
                       }}
                     >
                       删除
@@ -1163,13 +1699,15 @@ export function AppWorkbench() {
               ))}
             </div>
 
+            {/* Character Cards */}
             <div className="ws-between" style={{ marginTop: 10 }}>
-              <h3 style={{ margin: 0 }}>角色设定卡（多图画风一致性锚点）</h3>
+              <h3 style={{ margin: 0 }}>
+                <Palette size={15} style={{ verticalAlign: -2, marginRight: 6 }} />
+                角色设定卡（漫画/小说人物一致性锚点）
+              </h3>
               <button
-                className="ws-btn ws-btn-primary ws-btn-sm"
-                onClick={() =>
-                  setEditingChar({ name: '', role: '主角', appearanceAnchor: '', personality: '' })
-                }
+                className="ws-btn ws-btn-sm"
+                onClick={() => setEditingChar({ name: '', role: '主角', appearanceAnchor: '', personality: '' })}
               >
                 + 新增角色卡
               </button>
@@ -1195,7 +1733,7 @@ export function AppWorkbench() {
                 </div>
                 <textarea
                   className="ws-textarea"
-                  placeholder="固定外貌特征锚点（发色、瞳色、服装、标志配饰，推荐英文以获得最高生图一致性）"
+                  placeholder="固定外貌特征锚点（发色、瞳色、服装、标志配饰）"
                   value={editingChar.appearanceAnchor || ''}
                   onChange={(e) => setEditingChar({ ...editingChar, appearanceAnchor: e.target.value })}
                 />
@@ -1206,11 +1744,11 @@ export function AppWorkbench() {
                       if (!editingChar.name?.trim()) return showToast('请填写角色名', true);
                       const res = await callTool<{ bootstrap: BootstrapPayload }>(
                         'app_save_character',
-                        editingChar,
+                        editingChar as Record<string, unknown>,
                       );
                       setBoot(res.bootstrap);
                       setEditingChar(null);
-                      showToast('已保存角色设定卡');
+                      showToast('角色卡已保存');
                     }}
                   >
                     保存角色
@@ -1229,9 +1767,8 @@ export function AppWorkbench() {
                     <strong>{c.name}</strong>
                     <span className="ws-pill">{c.role}</span>
                   </div>
-                  <div className="ws-muted">{c.personality}</div>
-                  <div className="ws-muted" style={{ fontSize: 11 }}>
-                    外观锚点：{c.appearanceAnchor}
+                  <div className="ws-muted" style={{ fontSize: 11.5 }}>
+                    {c.appearanceAnchor}
                   </div>
                   <div className="ws-row">
                     <button className="ws-btn ws-btn-sm" onClick={() => setEditingChar(c)}>
@@ -1256,14 +1793,14 @@ export function AppWorkbench() {
           </div>
         )}
 
-        {/* Accounts & Onboarding Tab */}
-        {tab === 'accounts' && (
+        {/* TAB 4: MULTI-PLATFORM CHANNELS */}
+        {tab === 'channels' && (
           <div className="ws-page">
             <div className="ws-between">
               <div>
-                <h3 style={{ margin: 0 }}>微信公众号接入管理</h3>
+                <h3 style={{ margin: 0 }}>多平台发布渠道管理</h3>
                 <div className="ws-muted">
-                  凭证仅加密/本地保存于 {boot.dataDir}，不上传任何第三方服务器。
+                  支持微信公众号、小红书、抖音/视频号、B站、知乎。所有凭证仅保存在本机 {boot.dataDir}。
                 </div>
               </div>
               <button
@@ -1271,6 +1808,7 @@ export function AppWorkbench() {
                 onClick={() =>
                   setEditingAccount({
                     name: '',
+                    platform: 'wechat',
                     mode: 'direct_api',
                     appId: '',
                     appSecret: '',
@@ -1279,26 +1817,44 @@ export function AppWorkbench() {
                   })
                 }
               >
-                + 添加公众号
+                + 接入新渠道账号
               </button>
             </div>
 
             {editingAccount && (
               <div className="ws-card">
-                <div className="ws-card-title">
-                  <span>{editingAccount.id ? '编辑公众号配置' : '快速接入新公众号'}</span>
-                </div>
                 <div className="ws-row">
+                  <div className="ws-field" style={{ width: 150 }}>
+                    <label>平台类型</label>
+                    <select
+                      className="ws-select"
+                      value={editingAccount.platform}
+                      onChange={(e) => {
+                        const p = e.target.value as PlatformType;
+                        setEditingAccount({
+                          ...editingAccount,
+                          platform: p,
+                          mode: p === 'wechat' ? 'direct_api' : 'browser_bridge',
+                        });
+                      }}
+                    >
+                      {Object.entries(PLATFORM_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="ws-field" style={{ flex: 1 }}>
-                    <label>公众号名称</label>
+                    <label>账号名称</label>
                     <input
                       className="ws-input"
-                      placeholder="例如：我的 AI 动漫日记"
+                      placeholder="例如：柚子的小红书 / 科技漫记公众号"
                       value={editingAccount.name}
                       onChange={(e) => setEditingAccount({ ...editingAccount, name: e.target.value })}
                     />
                   </div>
-                  <div className="ws-field" style={{ width: 220 }}>
+                  <div className="ws-field" style={{ width: 190 }}>
                     <label>接入方式</label>
                     <select
                       className="ws-select"
@@ -1307,17 +1863,19 @@ export function AppWorkbench() {
                         setEditingAccount({ ...editingAccount, mode: e.target.value as AccountMode })
                       }
                     >
-                      <option value="direct_api">API 直连（已认证号全自动）</option>
-                      <option value="browser_bridge">浏览器桥接（个人未认证号）</option>
-                      <option value="manual">免配置（一键复制粘贴）</option>
+                      {editingAccount.platform === 'wechat' && (
+                        <option value="direct_api">API 直连（已认证号）</option>
+                      )}
+                      <option value="browser_bridge">浏览器桥接（免配置扫码）</option>
+                      <option value="manual">免配置（一键复制）</option>
                     </select>
                   </div>
                 </div>
 
-                {editingAccount.mode === 'direct_api' && (
+                {editingAccount.platform === 'wechat' && editingAccount.mode === 'direct_api' && (
                   <div className="ws-row">
                     <div className="ws-field" style={{ flex: 1 }}>
-                      <label>AppID（公众平台 → 设置与开发 → 基本配置）</label>
+                      <label>AppID</label>
                       <input
                         className="ws-input"
                         placeholder="wx..."
@@ -1326,11 +1884,10 @@ export function AppWorkbench() {
                       />
                     </div>
                     <div className="ws-field" style={{ flex: 1 }}>
-                      <label>AppSecret（编辑时留空则保持原密钥不变）</label>
+                      <label>AppSecret（编辑时留空保持不变）</label>
                       <input
                         className="ws-input"
                         type="password"
-                        placeholder="输入 AppSecret"
                         value={editingAccount.appSecret}
                         onChange={(e) =>
                           setEditingAccount({ ...editingAccount, appSecret: e.target.value })
@@ -1341,38 +1898,17 @@ export function AppWorkbench() {
                 )}
 
                 <div className="ws-row">
-                  <div className="ws-field" style={{ flex: 1 }}>
-                    <label>默认署名作者</label>
-                    <input
-                      className="ws-input"
-                      value={editingAccount.authorDefault}
-                      onChange={(e) =>
-                        setEditingAccount({ ...editingAccount, authorDefault: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="ws-field" style={{ flex: 1 }}>
-                    <label>备注</label>
-                    <input
-                      className="ws-input"
-                      value={editingAccount.notes}
-                      onChange={(e) => setEditingAccount({ ...editingAccount, notes: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="ws-row">
                   <button
                     className="ws-btn ws-btn-primary ws-btn-sm"
                     onClick={async () => {
-                      if (!editingAccount.name.trim()) return showToast('请填写公众号名称', true);
+                      if (!editingAccount.name.trim()) return showToast('请填写账号名称', true);
                       const res = await callTool<{ bootstrap: BootstrapPayload }>(
                         'app_save_account',
                         editingAccount,
                       );
                       setBoot(res.bootstrap);
                       setEditingAccount(null);
-                      showToast('公众号配置已保存');
+                      showToast('渠道账号已保存');
                     }}
                   >
                     保存账号
@@ -1385,25 +1921,26 @@ export function AppWorkbench() {
             )}
 
             <div className="ws-grid-2">
-              {boot.accounts.map((acc: ClientAccount) => (
+              {boot.accounts.map((acc) => (
                 <div key={acc.id} className="ws-card">
                   <div className="ws-between">
                     <strong>{acc.name}</strong>
-                    <span className={`ws-pill ${acc.lastTestOk ? 'ok' : ''}`}>{MODE_LABELS[acc.mode]}</span>
+                    <span className={`ws-pill ${acc.platform === 'xiaohongshu' ? 'xhs' : 'ok'}`}>
+                      {PLATFORM_LABELS[acc.platform]}
+                    </span>
                   </div>
+                  <div className="ws-muted">模式：{MODE_LABELS[acc.mode]}</div>
                   {acc.appId && <div className="ws-muted">AppID: {acc.appId}</div>}
-                  {acc.hasSecret && <div className="ws-muted">Secret: {acc.appSecretMasked}</div>}
-                  {acc.notes && <div className="ws-muted">{acc.notes}</div>}
                   {acc.lastTestMessage && (
                     <div
                       className="ws-muted"
                       style={{ color: acc.lastTestOk ? 'var(--ws-brand)' : 'var(--ws-danger)' }}
                     >
-                      测试结果：{acc.lastTestMessage}
+                      {acc.lastTestMessage}
                     </div>
                   )}
                   <div className="ws-row">
-                    {acc.mode === 'direct_api' && (
+                    {acc.platform === 'wechat' && acc.mode === 'direct_api' && (
                       <button
                         className="ws-btn ws-btn-primary ws-btn-sm"
                         disabled={Boolean(busy)}
@@ -1417,8 +1954,6 @@ export function AppWorkbench() {
                             }>('app_test_account', { accountId: acc.id });
                             setBoot(res.bootstrap);
                             showToast(res.message, !res.ok);
-                          } catch (err) {
-                            showToast(err instanceof Error ? err.message : '测试失败', true);
                           } finally {
                             setBusy(null);
                           }
@@ -1433,6 +1968,7 @@ export function AppWorkbench() {
                         setEditingAccount({
                           id: acc.id,
                           name: acc.name,
+                          platform: acc.platform,
                           mode: acc.mode,
                           appId: acc.appId || '',
                           appSecret: '',
@@ -1451,7 +1987,7 @@ export function AppWorkbench() {
                             accountId: acc.id,
                           });
                           setBoot(next);
-                          showToast('已删除账号');
+                          showToast('已删除渠道账号');
                         }}
                       >
                         删除

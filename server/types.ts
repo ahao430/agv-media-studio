@@ -1,8 +1,21 @@
+export type PlatformType = 'wechat' | 'xiaohongshu' | 'douyin' | 'bilibili' | 'zhihu' | 'generic';
+
 export type AccountMode = 'manual' | 'direct_api' | 'browser_bridge' | 'third_party';
+
+export type ContentType =
+  | 'article_illustrated'
+  | 'comic'
+  | 'novel'
+  | 'article'
+  | 'xiaohongshu'
+  | 'video_script';
+
+export type UiThemeMode = 'auto' | 'light' | 'dark';
 
 export interface WeChatAccount {
   id: string;
   name: string;
+  platform: PlatformType;
   mode: AccountMode;
   appId?: string;
   appSecret?: string;
@@ -31,6 +44,26 @@ export interface StylePreset {
   createdAt: string;
 }
 
+export interface CreationTemplate {
+  id: string;
+  name: string;
+  contentType: ContentType;
+  badge: string;
+  description: string;
+  writingPrompt: string;
+  visualPrompt: string;
+  negativePrompt: string;
+  aspectRatio: string;
+  coverAspectRatio: string;
+  defaultThemeId: string;
+  defaultPlatform: PlatformType;
+  recommendedImageCount: number;
+  /** Built-in SVG data URL or filename stored in <dataDir>/media/ */
+  referenceImageData?: string;
+  referenceImageFile?: string;
+  createdAt: string;
+}
+
 export interface CharacterCard {
   id: string;
   name: string;
@@ -42,14 +75,22 @@ export interface CharacterCard {
 }
 
 export interface ArticleImageSlot {
-  slotIndex: number; // 0 = cover, 1..N = inline images
+  slotIndex: number; // 0 = cover, 1..N = inline / comic panel / storyboard keyframe
   label: string;
   caption: string;
   prompt: string;
-  localFile?: string; // filename stored under <dataDir>/media/
-  wechatUrl?: string; // mmbiz.qpic.cn URL after uploadimg
-  wechatMediaId?: string; // permanent thumb media_id for slot 0
+  localFile?: string;
+  wechatUrl?: string;
+  wechatMediaId?: string;
   updatedAt?: string;
+}
+
+export interface NovelMeta {
+  seriesTitle: string;
+  chapterNumber: number;
+  chapterTitle: string;
+  worldBible?: string;
+  previousSummary?: string;
 }
 
 export type ArticleStatus =
@@ -67,6 +108,11 @@ export interface Article {
   digest: string;
   markdown: string;
   topic?: string;
+  contentType: ContentType;
+  templateId?: string;
+  platform: PlatformType;
+  tags?: string[];
+  novelMeta?: NovelMeta;
   accountId?: string;
   themeId: string;
   styleId?: string;
@@ -104,10 +150,16 @@ export interface OnboardingState {
   preferredMode?: AccountMode;
 }
 
+export interface UserPreferences {
+  uiTheme: UiThemeMode;
+}
+
 export interface StudioDatabase {
   version: number;
   onboarding?: OnboardingState;
+  preferences?: UserPreferences;
   accounts: WeChatAccount[];
+  templates: CreationTemplate[];
   stylePresets: StylePreset[];
   characterCards: CharacterCard[];
   articles: Article[];

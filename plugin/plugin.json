@@ -1,12 +1,12 @@
 {
   "name": "wechat-studio",
-  "displayName": "WeChat Studio",
-  "version": "0.1.0",
-  "description": "微信公众号 AI 内容与动漫插画工作台：一键驱动 Antigravity 写作与生图、实时手机端内联 CSS 排版预览、多账号草稿箱推送与浏览器桥接发布。",
+  "displayName": "Media Studio",
+  "version": "0.2.0",
+  "description": "Antigravity 全媒体 AI 创作工作台：支持图文配插画、多格漫画、小说连载、小红书笔记与短视频脚本；内置预设模板与参考图、Light/Dark 切换，接入微信公众号与小红书等多渠道。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "打开 WeChat Studio 工作台",
-    "用日系治愈漫风格写一篇关于 AI 编程提效的公众号图文并配 3 张动漫插画",
-    "帮我配置公众号账号并把当前草稿同步到微信公众号后台"
+    "打开 Media Studio 媒体工作台",
+    "用轻小说模板写一章都市奇幻小说并配 2 张关键场景插画",
+    "用小红书爆款模板创作一篇 3:4 动漫图文笔记并附上热门标签"
   ]
 }
